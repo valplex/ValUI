@@ -1,0 +1,17 @@
+{
+  "name": "ValUI Demo",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "ValUI": { "$path": "src/ValUI.lua" }
+    },
+    "ServerScriptService": {
+      "LoginServer": { "$path": "examples/LoginServer.server.lua" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Demo": { "$path": "examples/Demo.client.lua" }
+      }
+    }
+  }
+}
