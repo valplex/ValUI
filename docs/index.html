@@ -136,7 +136,23 @@ td:first-child{min-width:128px}
 </div>
 <section id="install">
 <h2><a href="#install">Install</a></h2>
-<p>Pick one. All three put a ModuleScript named <code>ValUI</code> in ReplicatedStorage.</p>
+<h3>Loadstring</h3>
+<p>In Studio, open File &gt; Experience Settings &gt; Security. Turn on Allow HTTP Requests. Then paste this in the command bar and press Enter.</p>
+<pre data-lang="lua"><code>loadstring(game:GetService(&quot;HttpService&quot;):GetAsync(&quot;https://raw.githubusercontent.com/valplex/ValUI/main/install.lua&quot;, true))()</code></pre>
+<p>Run it again any time to update. For a place you have not published, run this first instead of changing the setting.</p>
+<pre data-lang="lua"><code>game:GetService(&quot;HttpService&quot;).HttpEnabled = true</code></pre>
+<p class="note">Use this one in the command bar. Roblox blocks <code>loadstring</code> in normal LocalScripts.</p>
+<h3>Load it directly</h3>
+<p>For Studio plugins that can run <code>loadstring</code>. Nothing gets installed.</p>
+<pre data-lang="lua"><code>local ValUI = loadstring(game:GetService(&quot;HttpService&quot;):GetAsync(&quot;https://raw.githubusercontent.com/valplex/ValUI/main/src/ValUI.lua&quot;, true))()
+
+local window = ValUI.Window({
+	title = &quot;Preview&quot;,
+	tabs = { { name = &quot;Home&quot; } },
+	parent = game:GetService(&quot;CoreGui&quot;),
+})</code></pre>
+<p>Outside a playtest there is no player, so set <code>parent</code> yourself. Give <code>ValUI.Toast</code> a parent too. Players do not have your plugins, so use the installed module in your real game.</p>
+<p>The other ways are below. Every way puts a ModuleScript named <code>ValUI</code> in ReplicatedStorage.</p>
 <h3>Studio, no extra tools</h3>
 <p>Download <code>dist/ValUI.rbxmx</code> from the repo. In Studio, right click ReplicatedStorage. Choose Insert from File and pick it.</p>
 <h3>Copy and paste</h3>
@@ -156,8 +172,6 @@ td:first-child{min-width:128px}
 }</code></pre>
 <p>Pull the newest version later with this.</p>
 <pre data-lang="shell"><code>git submodule update --remote vendor/ValUI</code></pre>
-<h3>Why there is no loadstring line</h3>
-<p>Rayfield loads from a URL with <code>loadstring</code>. Roblox blocks that in LocalScripts. Val UI is client UI, so it has to ship inside your game. After that, every script calls it with <code>require</code>.</p>
 </section>
 <section id="first-window">
 <h2><a href="#first-window">Your first window</a></h2>
@@ -385,19 +399,9 @@ ValUI.Label(card, {
 <tr><td><code>size</code></td><td>table</td><td><code>{400, 470}</code></td><td>Width and height in pixels.</td></tr>
 </tbody></table></div>
 <h3>The server half</h3>
-<p>Login waits for a RemoteFunction named <code>LoginCheck</code> in ReplicatedStorage. Without it the screen never appears. Copy <code>examples/LoginServer.server.lua</code> into ServerScriptService.</p>
-<pre data-lang="lua"><code>local remote = Instance.new(&quot;RemoteFunction&quot;)
-remote.Name = &quot;LoginCheck&quot;
-remote.Parent = game:GetService(&quot;ReplicatedStorage&quot;)
-
-remote.OnServerInvoke = function(player, code)
-	if code ~= &quot;CHANGE-ME&quot; then
-		return false, &quot;That code did not work&quot;
-	end
-	player:SetAttribute(&quot;LoggedIn&quot;, true)
-	return true, &quot;Welcome&quot;
-end</code></pre>
-<p>Return a boolean, then a string. The string shows on screen. The <code>LoggedIn</code> attribute skips the screen next time.</p>
+<p>Val UI does not include a server script. You write your own. Put a RemoteFunction named <code>LoginCheck</code> in ReplicatedStorage. Without it the screen never appears.</p>
+<p>It receives the typed code. Return a boolean, then a string. The string shows on screen.</p>
+<p>Set the player attribute <code>LoggedIn</code> to <code>true</code> on success. That skips the screen next time.</p>
 <p class="note">Never commit real codes to a public repo. Login only hides the menu. Exploiters can skip client UI, so check permission again on the server for every action.</p>
 </section>
 <section id="themes">
@@ -487,13 +491,13 @@ ValUI.Button(gui, {
 <tr><td>Rows show up in the wrong tab</td><td>The callback waited, and the player switched tabs. Load slow data before opening the tab.</td></tr>
 <tr><td>A setting resets on tab switch</td><td>Move its variable outside the callback.</td></tr>
 <tr><td>Rows inside your own frame use the wrong theme</td><td>Run <code>frame:SetAttribute("ValUITheme", "Default")</code> first.</td></tr>
-<tr><td>Login never appears</td><td>The server script is missing. See Login.</td></tr>
+<tr><td>Login never appears</td><td><code>LoginCheck</code> is missing from ReplicatedStorage. See Login.</td></tr>
 <tr><td>The script errors on the server</td><td>Use a LocalScript. Val UI only runs on the client.</td></tr>
 </tbody></table></div>
 </section>
 <section id="updating">
 <h2><a href="#updating">Update the library</a></h2>
-<p>Edit <code>src/ValUI.lua</code>. Raise <code>ValUI.Version</code> near the top. Rebuild the Studio file with Rojo, then push.</p>
+<p>Edit <code>src/ValUI.lua</code>. Raise <code>ValUI.Version</code> near the top. Rebuild the Studio file with Rojo, then push. Run the loadstring again in each game to update it.</p>
 <pre data-lang="shell"><code>rojo build default.project.json --output dist/ValUI.rbxmx
 git add .
 git commit -m &quot;Val UI 1.0.1&quot;
