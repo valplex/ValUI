@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Val UI docs</title>
+<meta name="description" content="How to build Roblox menus with Val UI.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--snow:#f3f7fd;--ice:#dbe6f5;--ink:#101a33;--slate:#4b5a7c;--night:#0d1630;--berry:#c02a3a;--pine:#17996e;
+--sans:"Hanken Grotesk",system-ui,sans-serif;--mono:"Spline Sans Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--snow);color:var(--ink);font:17px/1.6 var(--sans)}
+a{color:var(--berry)}
+:focus-visible{outline:3px solid var(--berry);outline-offset:2px;border-radius:4px}
+.layout{display:grid;grid-template-columns:248px minmax(0,1fr)}
+.side{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 20px;border-right:1px solid var(--ice)}
+.brand{font-weight:800;font-size:24px;letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.side input{width:100%;margin:16px 0 4px;padding:9px 12px;font:inherit;font-size:15px;color:var(--ink);background:#fff;border:1px solid #b9c8de;border-radius:10px}
+.side h2{font-size:14px;font-weight:700;color:var(--slate);margin:20px 0 4px;padding:0 10px}
+.side ul{list-style:none;margin:0;padding:0}
+.side li a{display:block;padding:5px 10px;font-size:15.5px;color:var(--ink);text-decoration:none;border-radius:8px}
+.side li a:hover{background:var(--ice)}
+.side li a.on{background:var(--berry);color:#fff}
+.none{font-size:15px;color:var(--slate);padding:10px}
+main{padding:0 48px 96px;min-width:0}
+.hero{padding:52px 0 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:44px;align-items:center;max-width:1080px}
+.hero h1{font-size:clamp(36px,4.4vw,56px);line-height:1.04;letter-spacing:-.035em;font-weight:800;margin:0 0 18px;text-wrap:balance}
+.hero p{font-size:19px;color:var(--slate);margin:0 0 22px;max-width:36ch}
+.go{display:inline-block;background:var(--berry);color:#fff;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:999px}
+section{max-width:780px;padding-top:52px}
+section h2{font-size:32px;line-height:1.15;letter-spacing:-.025em;font-weight:800;margin:0 0 12px}
+section h2 a{color:inherit;text-decoration:none}
+section h3{font-size:20px;font-weight:700;margin:30px 0 6px}
+section p{margin:0 0 14px;max-width:68ch}
+.note{border-left:4px solid var(--berry);background:#fbe9eb;padding:12px 16px;border-radius:0 8px 8px 0}
+code{font-family:var(--mono);font-size:.86em}
+p>code,td>code,h3>code,li>code{background:var(--ice);padding:2px 5px;border-radius:5px;overflow-wrap:anywhere}
+.wrap{position:relative;margin:0 0 18px}
+pre{margin:0;background:var(--night);color:#e4ecfb;padding:18px 20px;border-radius:12px;overflow:auto;font-size:15px;line-height:1.6;tab-size:4}
+.copy{position:absolute;top:8px;right:8px;font:500 13px var(--sans);color:#e4ecfb;background:#2a3a63;border:0;border-radius:7px;padding:5px 11px;cursor:pointer}
+.copy:hover{background:#3a4d7f}
+.k{color:#ff929b}.s{color:#8fe0b4}.c{color:#93a3c6}.n{color:#ffd37a}
+.scroll{overflow-x:auto;margin:0 0 18px}
+table{border-collapse:collapse;width:100%;font-size:15.5px}
+th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:8px 14px 8px 0}
+td{border-bottom:1px solid var(--ice);padding:9px 14px 9px 0;vertical-align:top}
+td:first-child{min-width:128px}
+.swatches{list-style:none;margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 20px}
+.swatches li{display:grid;grid-template-columns:36px 1fr;column-gap:12px;align-items:center}
+.swatches span{grid-row:span 2;width:36px;height:36px;border-radius:9px;border:1px solid #b9c8de}
+.swatches code{background:none;padding:0;font-size:14px}
+.swatches small{color:var(--slate);font-size:13px}
+/* Browser copy of the Val UI look */
+.win{position:relative;isolation:isolate;overflow:hidden;height:430px;border-radius:20px;color:#fff;background:linear-gradient(#080d1e,#1e2e50);box-shadow:0 24px 60px -18px #101a33a6;display:flex;flex-direction:column;--el:#141a2adb;--elh:#202940;--st:#44547873;--sel:linear-gradient(#d6303e,#961826)}
+.win.plain{background:linear-gradient(#0a0a0a,#191919);--el:#202020;--elh:#2a2a2a;--st:#303030;--sel:linear-gradient(#5a5a5a,#3c3c3c)}
+.win canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.win.plain canvas{display:none}
+.bar{padding:18px 24px 10px;line-height:1.25}
+.bar b{display:block;font-size:20px}
+.bar span{font-size:13px;opacity:.75}
+.tabs{display:flex;gap:7px;padding:2px 22px 10px}
+.tabs button{font:500 15px var(--sans);color:#ffffffd9;background:#46567a55;border:1px solid #8296be55;border-radius:99px;padding:5px 15px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--sel);color:#fff}
+.rows{padding:4px 19px;display:grid;gap:7px}
+.row{display:flex;align-items:center;gap:10px;min-height:50px;padding:5px 12px 5px 20px;background:var(--el,#141a2a);border:1px solid var(--st,#445478);border-radius:12px;color:#fff;line-height:1.25}
+.row:hover{background:var(--elh,#202940)}
+.row div{flex:1;min-width:0}.row b{display:block;font-weight:500;font-size:16px}.row small{font-size:13px;color:#a5a5ac}
+.row i{font-style:normal;font-size:14px;display:flex;align-items:center;gap:6px}
+.row i:not(:empty)::before{content:"";width:6px;height:6px;border-radius:9px;background:currentColor}
+.row button{font:500 14px var(--sans);min-width:60px;height:28px;padding:0 10px;color:#fff;background:#117a57;border:0;border-radius:9px;cursor:pointer}
+.row button:hover{background:#17906a}.row button:active{transform:scale(.93)}
+.head{font-weight:500;font-size:15px;padding:2px 10px;color:#ffffffcc}
+.stage{background:linear-gradient(#080d1e,#1e2e50);border-radius:12px;padding:16px;margin:0 0 12px;display:grid;gap:7px}
+.stage hr{width:100%;border:0;border-top:1px solid #445478;margin:0}
+#toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:9}
+.toast{width:280px;max-width:calc(100vw - 32px);padding:11px 18px;border-radius:14px;color:#fff;background:#141a2a;border:1px solid #ffffff26;font-weight:500;font-size:15px;animation:in .4s cubic-bezier(.2,.9,.3,1)}
+@keyframes in{from{transform:translateX(320px)}}
+@media(max-width:1080px){.hero{grid-template-columns:minmax(0,1fr)}.win{max-width:475px;width:100%}}
+@media(max-width:760px){.layout{display:block}.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--ice);padding:18px 20px}.side nav{max-height:210px;overflow:auto}main{padding:0 20px 64px}.hero{padding-top:32px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.toast{animation:none}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="side">
+<a class="brand" href="#top">Val UI</a>
+<input id="find" type="search" placeholder="Search the docs" aria-label="Search the docs">
+<nav aria-label="Docs">
+<h2>Start</h2>
+<ul>
+<li><a href="#install">Install</a></li>
+<li><a href="#first-window">Your first window</a></li>
+<li><a href="#how-it-works">How it works</a></li>
+</ul>
+<h2>Components</h2>
+<ul>
+<li><a href="#window">Window</a></li>
+<li><a href="#row">Row</a></li>
+<li><a href="#header">Header and Separator</a></li>
+<li><a href="#toast">Toast</a></li>
+<li><a href="#button">Button</a></li>
+<li><a href="#low-level">Label, Frame and ScrollFrame</a></li>
+<li><a href="#login">Login</a></li>
+</ul>
+<h2>Styling</h2>
+<ul>
+<li><a href="#themes">Themes</a></li>
+<li><a href="#colors">Colors and fonts</a></li>
+</ul>
+<h2>Help</h2>
+<ul>
+<li><a href="#recipes">Recipes</a></li>
+<li><a href="#fixes">Common problems</a></li>
+<li><a href="#updating">Update the library</a></li>
+</ul>
+<p class="none" hidden>Nothing matches. Try a shorter word.</p>
+</nav>
+</aside>
+<main id="top">
+<div class="hero">
+<div>
+<h1>Build a Roblox menu in one script.</h1>
+<p>Windows, tabs, rows, toasts and a login screen. Click around the window to try it.</p>
+<a class="go" href="#install">Install Val UI</a>
+</div>
+<div class="win" id="win">
+<canvas aria-hidden="true"></canvas>
+<div class="bar"><b>My Menu</b><span></span></div>
+<div class="tabs" role="tablist"></div>
+<div class="rows" role="tabpanel"></div>
+</div>
+</div>
+<section id="install">
+<h2><a href="#install">Install</a></h2>
+<p>Pick one. All three put a ModuleScript named <code>ValUI</code> in ReplicatedStorage.</p>
+<h3>Studio, no extra tools</h3>
+<p>Download <code>dist/ValUI.rbxmx</code> from the repo. In Studio, right click ReplicatedStorage. Choose Insert from File and pick it.</p>
+<h3>Copy and paste</h3>
+<p>Add a ModuleScript in ReplicatedStorage. Name it <code>ValUI</code>. Paste in <code>src/ValUI.lua</code>.</p>
+<h3>Rojo project</h3>
+<p>Add this repo to your game as a submodule.</p>
+<pre data-lang="shell"><code>git submodule add https://github.com/valplex/ValUI.git vendor/ValUI</code></pre>
+<p>Then point your game's project file at it.</p>
+<pre data-lang="json"><code>{
+  &quot;name&quot;: &quot;MyGame&quot;,
+  &quot;tree&quot;: {
+    &quot;$className&quot;: &quot;DataModel&quot;,
+    &quot;ReplicatedStorage&quot;: {
+      &quot;ValUI&quot;: { &quot;$path&quot;: &quot;vendor/ValUI/src/ValUI.lua&quot; }
+    }
+  }
+}</code></pre>
+<p>Pull the newest version later with this.</p>
+<pre data-lang="shell"><code>git submodule update --remote vendor/ValUI</code></pre>
+<h3>Why there is no loadstring line</h3>
+<p>Rayfield loads from a URL with <code>loadstring</code>. Roblox blocks that in LocalScripts. Val UI is client UI, so it has to ship inside your game. After that, every script calls it with <code>require</code>.</p>
+</section>
+<section id="first-window">
+<h2><a href="#first-window">Your first window</a></h2>
+<p>Put this in a LocalScript under StarterPlayerScripts.</p>
+<pre data-lang="lua"><code>local ReplicatedStorage = game:GetService(&quot;ReplicatedStorage&quot;)
+local ValUI = require(ReplicatedStorage:WaitForChild(&quot;ValUI&quot;))
+
+local window = ValUI.Window({
+	title = &quot;My Menu&quot;,
+	subtitle = &quot;v1&quot;,
+	tabs = {
+		{ name = &quot;Home&quot; },
+		{ name = &quot;Settings&quot; },
+	},
+})
+
+window:SetTabCallback(&quot;Home&quot;, function(content)
+	ValUI.Row(content, {
+		name = &quot;Say hello&quot;,
+		sub = &quot;Shows a toast&quot;,
+		btn = &quot;Go&quot;,
+		action = function(setStatus)
+			setStatus(&quot;Done&quot;, ValUI.Colors.Green)
+			ValUI.Toast(&quot;Hello&quot;)
+		end,
+	})
+end)</code></pre>
+<p>The first tab opens by itself. RightShift hides and shows the window.</p>
+</section>
+<section id="how-it-works">
+<h2><a href="#how-it-works">How it works</a></h2>
+<p>A window has tabs. Each tab has one callback. The callback fills the <code>content</code> frame with rows.</p>
+<p>Opening a tab clears the old rows and runs the callback again. So rows do not remember anything. Keep state in variables outside the callback.</p>
+<pre data-lang="lua"><code>local musicOn = true -- outside, so it survives tab switches
+
+window:SetTabCallback(&quot;Settings&quot;, function(content)
+	ValUI.Row(content, {
+		name = &quot;Music&quot;,
+		status = musicOn and &quot;On&quot; or &quot;Off&quot;,
+		color = musicOn and ValUI.Colors.Green or ValUI.Colors.Red,
+		btn = &quot;Toggle&quot;,
+		action = function(setStatus)
+			musicOn = not musicOn
+			setStatus(musicOn and &quot;On&quot; or &quot;Off&quot;, musicOn and ValUI.Colors.Green or ValUI.Colors.Red)
+		end,
+	})
+end)</code></pre>
+</section>
+<section id="window">
+<h2><a href="#window">Window</a></h2>
+<pre data-lang="lua"><code>local window = ValUI.Window(props)</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>title</code></td><td>string</td><td><code>"Window"</code></td><td>Big text in the title bar.</td></tr>
+<tr><td><code>subtitle</code></td><td>string</td><td>none</td><td>Small text before the item count.</td></tr>
+<tr><td><code>tabs</code></td><td>table</td><td><code>{}</code></td><td>List of tabs. See below.</td></tr>
+<tr><td><code>theme</code></td><td>string</td><td><code>"Christmas"</code></td><td><code>"Christmas"</code>, <code>"Default"</code> or your own.</td></tr>
+<tr><td><code>size</code></td><td>table</td><td><code>{475, 500}</code></td><td>Width and height in pixels.</td></tr>
+<tr><td><code>toggleKey</code></td><td>KeyCode</td><td><code>RightShift</code></td><td>Hides and shows the window.</td></tr>
+<tr><td><code>statusBar</code></td><td>boolean</td><td><code>true</code></td><td>Clock and FPS along the bottom.</td></tr>
+<tr><td><code>visible</code></td><td>boolean</td><td><code>true</code></td><td>Set <code>false</code> to start hidden.</td></tr>
+<tr><td><code>autoStart</code></td><td>boolean</td><td><code>true</code></td><td>Opens the first tab for you.</td></tr>
+<tr><td><code>name</code></td><td>string</td><td><code>"ValUIWindow"</code></td><td>Name of the ScreenGui.</td></tr>
+<tr><td><code>displayOrder</code></td><td>number</td><td><code>100</code></td><td>Which ScreenGui draws on top.</td></tr>
+<tr><td><code>parent</code></td><td>Instance</td><td>PlayerGui</td><td>Where the ScreenGui goes.</td></tr>
+</tbody></table></div>
+<h3>Tab fields</h3>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>string</td><td>Pill text. Must be unique.</td></tr>
+<tr><td><code>icon</code></td><td>number or string</td><td>Image asset id, or an <code>rbxassetid://</code> string.</td></tr>
+<tr><td><code>color</code></td><td>Color3</td><td>Tints the icon.</td></tr>
+</tbody></table></div>
+<h3>Methods</h3>
+<div class="scroll"><table>
+<thead><tr><th>Method</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>window:SetTabCallback(name, fn)</code></td><td>Sets what a tab shows. <code>fn</code> receives <code>content</code>.</td></tr>
+<tr><td><code>window:SwitchTab(name)</code></td><td>Opens a tab.</td></tr>
+<tr><td><code>window:Refresh()</code></td><td>Runs the open tab's callback again.</td></tr>
+<tr><td><code>window:SetVisible(bool)</code></td><td>Shows or hides with the animation.</td></tr>
+<tr><td><code>window:SetTitle(text)</code></td><td>Changes the title.</td></tr>
+<tr><td><code>window:SetCount(n)</code></td><td>Changes the item count. Every tab switch resets it.</td></tr>
+<tr><td><code>window:ClearContent()</code></td><td>Removes all rows from the open tab.</td></tr>
+<tr><td><code>window:Destroy()</code></td><td>Removes the window for good.</td></tr>
+</tbody></table></div>
+<h3>Instances you can reach</h3>
+<p><code>window.Gui</code>, <code>window.Frame</code>, <code>window.TitleBar</code>, <code>window.TitleLabel</code>, <code>window.CountLabel</code>, <code>window.Profile</code>, <code>window.Content</code> and <code>window.Sidebar</code>. <code>Sidebar</code> is nil when there are no tabs.</p>
+<h3>A window with no tabs</h3>
+<pre data-lang="lua"><code>local window = ValUI.Window({ title = &quot;Shop&quot;, size = { 400, 320 } })
+ValUI.Row(window.Content, { name = &quot;Sword&quot;, sub = &quot;100 coins&quot;, btn = &quot;Buy&quot; })</code></pre>
+</section>
+<section id="row">
+<h2><a href="#row">Row</a></h2>
+<p>The main building block. A name, a small line, a status and a button.</p>
+<div class="stage" data-demo="row"></div>
+<pre data-lang="lua"><code>local row, setStatus = ValUI.Row(content, {
+	name = &quot;Speed boost&quot;,
+	sub = &quot;Lasts ten seconds&quot;,
+	status = &quot;Ready&quot;,
+	color = ValUI.Colors.Cyan,
+	btn = &quot;Use&quot;,
+	action = function(setStatus)
+		setStatus(&quot;Active&quot;, ValUI.Colors.Green)
+	end,
+}, 1)</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>string</td><td>empty</td><td>Main text.</td></tr>
+<tr><td><code>sub</code></td><td>string</td><td>none</td><td>Small text. The name centers without it.</td></tr>
+<tr><td><code>status</code></td><td>string</td><td>none</td><td>Short text with a dot. About ten letters fit.</td></tr>
+<tr><td><code>color</code></td><td>Color3</td><td><code>Colors.Dim</code></td><td>Color of the dot and status.</td></tr>
+<tr><td><code>btn</code></td><td>string</td><td>none</td><td>Button text. No button without it.</td></tr>
+<tr><td><code>action</code></td><td>function</td><td>none</td><td>Runs on click. Receives <code>setStatus</code>.</td></tr>
+<tr><td><code>height</code></td><td>number</td><td><code>50</code></td><td>Row height in pixels.</td></tr>
+</tbody></table></div>
+<p>The third argument is the order. Lower numbers sit higher.</p>
+<p><code>setStatus(text, color)</code> updates the status. An empty string hides the dot. Row also returns it, so other code can call it.</p>
+</section>
+<section id="header">
+<h2><a href="#header">Header and Separator</a></h2>
+<div class="stage" data-demo="header"></div>
+<pre data-lang="lua"><code>ValUI.Header(content, &quot;Weapons&quot;, 1)
+ValUI.Row(content, { name = &quot;Sword&quot; }, 2)
+ValUI.Separator(content, 3)
+ValUI.Row(content, { name = &quot;Bow&quot; }, 4)</code></pre>
+<p>Header takes a parent, text and order. Separator takes a parent and order. Both add to the item count.</p>
+</section>
+<section id="toast">
+<h2><a href="#toast">Toast</a></h2>
+<p>A message in the bottom right. Toasts stack.</p>
+<div class="stage" data-demo="toast"></div>
+<pre data-lang="lua"><code>ValUI.Toast(&quot;Saved&quot;)
+ValUI.Toast(&quot;Could not save&quot;, 5, ValUI.Colors.Red)</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Argument</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>text</code></td><td>string</td><td>required</td><td>The message.</td></tr>
+<tr><td><code>duration</code></td><td>number</td><td><code>3</code></td><td>Seconds on screen.</td></tr>
+<tr><td><code>color</code></td><td>Color3</td><td>theme color</td><td>Background color.</td></tr>
+<tr><td><code>parent</code></td><td>Instance</td><td>PlayerGui</td><td>Where the ScreenGui goes.</td></tr>
+</tbody></table></div>
+</section>
+<section id="button">
+<h2><a href="#button">Button</a></h2>
+<pre data-lang="lua"><code>ValUI.Button(parent, {
+	text = &quot;Buy&quot;,
+	size = UDim2.fromOffset(120, 34),
+	color = ValUI.Colors.Accent,
+	action = function() print(&quot;clicked&quot;) end,
+})</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>text</code></td><td>string</td><td><code>"Button"</code></td><td>Button text.</td></tr>
+<tr><td><code>action</code></td><td>function</td><td>none</td><td>Runs on click.</td></tr>
+<tr><td><code>size</code></td><td>UDim2</td><td>60 by 28 px</td><td>Button size.</td></tr>
+<tr><td><code>position</code></td><td>UDim2</td><td>top left</td><td>Button position.</td></tr>
+<tr><td><code>color</code></td><td>Color3</td><td><code>Colors.Accent</code></td><td>Background.</td></tr>
+<tr><td><code>hoverColor</code></td><td>Color3</td><td>light overlay</td><td>Background on hover.</td></tr>
+<tr><td><code>transparency</code></td><td>number</td><td><code>0</code></td><td>Background transparency.</td></tr>
+<tr><td><code>textColor</code></td><td>Color3</td><td>white</td><td>Text color.</td></tr>
+<tr><td><code>font</code></td><td>Font</td><td><code>Fonts.Medium</code></td><td>Text font.</td></tr>
+<tr><td><code>textSize</code></td><td>number</td><td><code>14</code></td><td>Text size.</td></tr>
+<tr><td><code>corner</code></td><td>number</td><td><code>9</code></td><td>Corner radius.</td></tr>
+<tr><td><code>order</code></td><td>number</td><td><code>0</code></td><td>Layout order.</td></tr>
+<tr><td><code>name</code></td><td>string</td><td><code>"Button"</code></td><td>Instance name.</td></tr>
+</tbody></table></div>
+</section>
+<section id="low-level">
+<h2><a href="#low-level">Label, Frame and ScrollFrame</a></h2>
+<p>Use these to build your own pieces. All take a parent and a props table.</p>
+<pre data-lang="lua"><code>local card = ValUI.Frame(content, {
+	size = UDim2.new(1, 0, 0, 80),
+	corner = 12,
+	stroke = true,
+})
+ValUI.Label(card, {
+	text = &quot;Custom card&quot;,
+	position = UDim2.fromOffset(16, 12),
+	size = UDim2.new(1, -32, 0, 20),
+	font = ValUI.Fonts.Bold,
+})</code></pre>
+<p>All three accept <code>name</code>, <code>size</code>, <code>position</code>, <code>color</code> and <code>order</code>.</p>
+<div class="scroll"><table>
+<thead><tr><th>Component</th><th>Extra fields</th></tr></thead>
+<tbody>
+<tr><td><code>Label</code></td><td><code>text</code>, <code>textSize</code>, <code>font</code>, <code>align</code>, <code>truncate</code>, <code>textTransparency</code></td></tr>
+<tr><td><code>Frame</code></td><td><code>transparent</code>, <code>corner</code>, <code>stroke</code>, <code>strokeColor</code>, <code>strokeThickness</code></td></tr>
+<tr><td><code>ScrollFrame</code></td><td><code>transparent</code>, <code>scrollBar</code>, <code>scrollColor</code>, <code>padding</code></td></tr>
+</tbody></table></div>
+<h3>Helpers</h3>
+<div class="scroll"><table>
+<thead><tr><th>Call</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>ValUI.Corner(parent, radius)</code></td><td>Rounds corners. Default is 12.</td></tr>
+<tr><td><code>ValUI.Stroke(parent, color, thickness, transparency)</code></td><td>Adds a border.</td></tr>
+<tr><td><code>ValUI.ListLayout(parent, padding, direction)</code></td><td>Stacks children.</td></tr>
+<tr><td><code>ValUI.Padding(parent, top, right, bottom, left)</code></td><td>Adds inner space.</td></tr>
+<tr><td><code>ValUI.MakeDraggable(handle, target)</code></td><td>Dragging <code>handle</code> moves <code>target</code>.</td></tr>
+<tr><td><code>ValUI.Scene(frame, w, h, radius, light)</code></td><td>Adds the snow scene behind a frame. <code>light</code> keeps it simple.</td></tr>
+</tbody></table></div>
+</section>
+<section id="login">
+<h2><a href="#login">Login</a></h2>
+<p>A code screen that opens before your menu. The server checks the code.</p>
+<pre data-lang="lua"><code>ValUI.Login({
+	title = &quot;Welcome&quot;,
+	onSuccess = function()
+		local window = ValUI.Window({ title = &quot;My Menu&quot; })
+	end,
+})</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>onSuccess</code></td><td>function</td><td>none</td><td>Runs after a correct code.</td></tr>
+<tr><td><code>title</code></td><td>string</td><td><code>"Welcome"</code></td><td>Big text.</td></tr>
+<tr><td><code>subtitle</code></td><td>string</td><td><code>"Enter your code to continue"</code></td><td>Small text.</td></tr>
+<tr><td><code>buttonText</code></td><td>string</td><td><code>"Log in"</code></td><td>Button text.</td></tr>
+<tr><td><code>placeholder</code></td><td>string</td><td><code>"Enter code"</code></td><td>Hint in the box.</td></tr>
+<tr><td><code>theme</code></td><td>string</td><td><code>"Christmas"</code></td><td>Theme name.</td></tr>
+<tr><td><code>size</code></td><td>table</td><td><code>{400, 470}</code></td><td>Width and height in pixels.</td></tr>
+</tbody></table></div>
+<h3>The server half</h3>
+<p>Login waits for a RemoteFunction named <code>LoginCheck</code> in ReplicatedStorage. Without it the screen never appears. Copy <code>examples/LoginServer.server.lua</code> into ServerScriptService.</p>
+<pre data-lang="lua"><code>local remote = Instance.new(&quot;RemoteFunction&quot;)
+remote.Name = &quot;LoginCheck&quot;
+remote.Parent = game:GetService(&quot;ReplicatedStorage&quot;)
+
+remote.OnServerInvoke = function(player, code)
+	if code ~= &quot;CHANGE-ME&quot; then
+		return false, &quot;That code did not work&quot;
+	end
+	player:SetAttribute(&quot;LoggedIn&quot;, true)
+	return true, &quot;Welcome&quot;
+end</code></pre>
+<p>Return a boolean, then a string. The string shows on screen. The <code>LoggedIn</code> attribute skips the screen next time.</p>
+<p class="note">Never commit real codes to a public repo. Login only hides the menu. Exploiters can skip client UI, so check permission again on the server for every action.</p>
+</section>
+<section id="themes">
+<h2><a href="#themes">Themes</a></h2>
+<p>Two come built in. <code>"Christmas"</code> has the snow scene. <code>"Default"</code> is plain dark.</p>
+<pre data-lang="lua"><code>ValUI.DefaultTheme = &quot;Default&quot; -- set before you open anything</code></pre>
+<h3>Make your own</h3>
+<pre data-lang="lua"><code>local rgb = Color3.fromRGB
+
+ValUI.Themes.Midnight = {
+	Window            = ColorSequence.new(rgb(12, 10, 28), rgb(38, 28, 74)),
+	Element           = rgb(28, 24, 52),
+	ElementHover      = rgb(42, 36, 76),
+	ElementAlpha      = 0.1,
+	ElementStroke     = rgb(82, 72, 130),
+	Tab               = ColorSequence.new(rgb(70, 62, 112), rgb(48, 42, 82)),
+	TabStroke         = ColorSequence.new(rgb(130, 120, 180), rgb(70, 62, 112)),
+	TabSelected       = ColorSequence.new(rgb(130, 90, 240), rgb(88, 54, 180)),
+	TabSelectedStroke = ColorSequence.new(rgb(180, 150, 255), rgb(120, 84, 220)),
+	HeaderAlpha       = 0.3,
+}
+
+local window = ValUI.Window({ title = &quot;My Menu&quot;, theme = &quot;Midnight&quot; })</code></pre>
+<p>Set every field shown. Add <code>Scene = true</code> for the snow scene. Toasts always use <code>DefaultTheme</code>.</p>
+</section>
+<section id="colors">
+<h2><a href="#colors">Colors and fonts</a></h2>
+<ul class="swatches">
+<li><span style="background:rgb(16,16,16)"></span><code>Colors.BG</code><small>16, 16, 16</small></li>
+<li><span style="background:rgb(24,24,24)"></span><code>Colors.Sidebar</code><small>24, 24, 24</small></li>
+<li><span style="background:rgb(32,32,32)"></span><code>Colors.Surface</code><small>32, 32, 32</small></li>
+<li><span style="background:rgb(23,153,110)"></span><code>Colors.Accent</code><small>23, 153, 110</small></li>
+<li><span style="background:rgb(60,200,120)"></span><code>Colors.Green</code><small>60, 200, 120</small></li>
+<li><span style="background:rgb(220,60,80)"></span><code>Colors.Red</code><small>220, 60, 80</small></li>
+<li><span style="background:rgb(240,200,60)"></span><code>Colors.Yellow</code><small>240, 200, 60</small></li>
+<li><span style="background:rgb(180,100,255)"></span><code>Colors.Purple</code><small>180, 100, 255</small></li>
+<li><span style="background:rgb(240,150,50)"></span><code>Colors.Orange</code><small>240, 150, 50</small></li>
+<li><span style="background:rgb(60,200,220)"></span><code>Colors.Cyan</code><small>60, 200, 220</small></li>
+<li><span style="background:rgb(220,100,180)"></span><code>Colors.Pink</code><small>220, 100, 180</small></li>
+<li><span style="background:rgb(255,255,255)"></span><code>Colors.Text</code><small>255, 255, 255</small></li>
+<li><span style="background:rgb(165,165,172)"></span><code>Colors.Dim</code><small>165, 165, 172</small></li>
+<li><span style="background:rgb(52,52,52)"></span><code>Colors.Divider</code><small>52, 52, 52</small></li>
+<li><span style="background:rgb(50,50,50)"></span><code>Colors.TabHover</code><small>50, 50, 50</small></li>
+<li><span style="background:rgb(60,60,60)"></span><code>Colors.TabActive</code><small>60, 60, 60</small></li>
+</ul>
+<p>Fonts are <code>ValUI.Fonts.Bold</code>, <code>ValUI.Fonts.Medium</code> and <code>ValUI.Fonts.Normal</code>.</p>
+</section>
+<section id="recipes">
+<h2><a href="#recipes">Recipes</a></h2>
+<h3>Update a row from other code</h3>
+<pre data-lang="lua"><code>local coins = game:GetService(&quot;Players&quot;).LocalPlayer:WaitForChild(&quot;leaderstats&quot;):WaitForChild(&quot;Coins&quot;)
+
+window:SetTabCallback(&quot;Home&quot;, function(content)
+	local row, setStatus = ValUI.Row(content, { name = &quot;Coins&quot;, status = tostring(coins.Value) })
+	local connection = coins.Changed:Connect(function(value)
+		setStatus(tostring(value), ValUI.Colors.Yellow)
+	end)
+	row.Destroying:Connect(function() connection:Disconnect() end)
+end)</code></pre>
+<h3>Make a row for every player</h3>
+<pre data-lang="lua"><code>window:SetTabCallback(&quot;Players&quot;, function(content)
+	for i, player in game:GetService(&quot;Players&quot;):GetPlayers() do
+		ValUI.Row(content, { name = player.DisplayName, sub = &quot;@&quot; .. player.Name }, i)
+	end
+end)</code></pre>
+<h3>Open the menu on mobile</h3>
+<p>Phones have no RightShift key. Give players a button.</p>
+<pre data-lang="lua"><code>local gui = Instance.new(&quot;ScreenGui&quot;)
+gui.ResetOnSpawn = false
+gui.Parent = game:GetService(&quot;Players&quot;).LocalPlayer.PlayerGui
+
+ValUI.Button(gui, {
+	text = &quot;Menu&quot;,
+	size = UDim2.fromOffset(72, 36),
+	position = UDim2.new(0, 16, 0.5, -18),
+	action = function() window:SetVisible(not window.Frame.Visible) end,
+})</code></pre>
+</section>
+<section id="fixes">
+<h2><a href="#fixes">Common problems</a></h2>
+<div class="scroll"><table>
+<thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>A tab is empty</td><td>The callback name must match the tab name exactly.</td></tr>
+<tr><td>A tab stops halfway</td><td>Look for <code>[ValUI] Tab error</code> in the output.</td></tr>
+<tr><td>Rows are in the wrong order</td><td>Pass an order number as the third argument.</td></tr>
+<tr><td>Rows show up in the wrong tab</td><td>The callback waited, and the player switched tabs. Load slow data before opening the tab.</td></tr>
+<tr><td>A setting resets on tab switch</td><td>Move its variable outside the callback.</td></tr>
+<tr><td>Rows inside your own frame use the wrong theme</td><td>Run <code>frame:SetAttribute("ValUITheme", "Default")</code> first.</td></tr>
+<tr><td>Login never appears</td><td>The server script is missing. See Login.</td></tr>
+<tr><td>The script errors on the server</td><td>Use a LocalScript. Val UI only runs on the client.</td></tr>
+</tbody></table></div>
+</section>
+<section id="updating">
+<h2><a href="#updating">Update the library</a></h2>
+<p>Edit <code>src/ValUI.lua</code>. Raise <code>ValUI.Version</code> near the top. Rebuild the Studio file with Rojo, then push.</p>
+<pre data-lang="shell"><code>rojo build default.project.json --output dist/ValUI.rbxmx
+git add .
+git commit -m &quot;Val UI 1.0.1&quot;
+git tag v1.0.1
+git push origin main v1.0.1</code></pre>
+<p>These docs live in <code>docs/index.html</code>. Pushing updates the site too.</p>
+</section>
+
+</main>
+</div>
+<div id="toasts" role="status"></div>
+<script>
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+
+// Code blocks: colors and copy buttons
+const KW='and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while';
+const RE=new RegExp('(--.*)|("[^"\\n]*")|\\b('+KW+')\\b|\\b(\\d+(?:\\.\\d+)?)\\b','g');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+$$('pre').forEach(pre=>{
+  const code=pre.firstElementChild, text=code.textContent;
+  if(pre.dataset.lang==='lua'){
+    let out='',at=0;
+    for(const m of text.matchAll(RE)){
+      out+=esc(text.slice(at,m.index))+'<span class="'+(m[1]?'c':m[2]?'s':m[3]?'k':'n')+'">'+esc(m[0])+'</span>';
+      at=m.index+m[0].length;
+    }
+    code.innerHTML=out+esc(text.slice(at));
+  }
+  pre.tabIndex=0;
+  const wrap=document.createElement('div'); wrap.className='wrap'; pre.replaceWith(wrap);
+  const b=document.createElement('button'); b.className='copy'; b.type='button'; b.textContent='Copy';
+  b.onclick=async()=>{
+    try{await navigator.clipboard.writeText(text);b.textContent='Copied'}
+    catch{getSelection().selectAllChildren(code);b.textContent='Press Ctrl+C'}
+    setTimeout(()=>b.textContent='Copy',1500);
+  };
+  wrap.append(pre,b);
+});
+
+// Search
+const links=$$('.side li a');
+$('#find').oninput=e=>{
+  const q=e.target.value.trim().toLowerCase(); let hits=0;
+  links.forEach(a=>{const ok=!q||$(a.hash).textContent.toLowerCase().includes(q);a.parentElement.hidden=!ok;hits+=ok});
+  $$('.side ul').forEach(ul=>ul.previousElementSibling.hidden=!$('li:not([hidden])',ul));
+  $('.none').hidden=hits>0;
+};
+// Highlight the section being read
+const secs=$$('section');
+function spy(){
+  const cur=secs.filter(s=>s.getBoundingClientRect().top<140).pop();
+  links.forEach(a=>a.classList.toggle('on',!!cur&&a.hash==='#'+cur.id));
+}
+addEventListener('scroll',spy,{passive:true}); spy();
+
+// Browser preview pieces
+const GREEN='#3cc878',RED='#ff7d8e',CYAN='#3cc8dc';
+function toast(text,color){
+  const t=document.createElement('div'); t.className='toast'; t.textContent=text; if(color)t.style.background=color;
+  $('#toasts').append(t); setTimeout(()=>t.remove(),3000);
+}
+function row(d){
+  const r=document.createElement('div'); r.className='row';
+  r.innerHTML='<div><b></b><small></small></div><i></i>';
+  $('b',r).textContent=d.name; $('small',r).textContent=d.sub||'';
+  const st=$('i',r), set=(t,c)=>{st.textContent=t||'';st.style.color=c||'#a5a5ac'};
+  set(d.status,d.color);
+  if(d.btn){const b=document.createElement('button');b.type='button';b.textContent=d.btn;b.onclick=()=>d.action&&d.action(set);r.append(b)}
+  return r;
+}
+const head=t=>{const h=document.createElement('div');h.className='head';h.textContent=t;return h};
+let music=true,plain=false;
+const win=$('#win'),tabs={
+  Home:()=>[row({name:'Say hello',sub:'Shows a toast',btn:'Go',action:s=>{s('Done',GREEN);toast('Hello')}}),
+            row({name:'Speed boost',sub:'Lasts ten seconds',status:'Ready',color:CYAN,btn:'Use',action:s=>s('Active',GREEN)})],
+  Settings:()=>[row({name:'Music',status:music?'On':'Off',color:music?GREEN:RED,btn:'Toggle',action:s=>{music=!music;s(music?'On':'Off',music?GREEN:RED)}}),
+            row({name:'Theme',status:plain?'Default':'Christmas',btn:'Switch',action:s=>{plain=!plain;win.classList.toggle('plain',plain);s(plain?'Default':'Christmas')}})]
+};
+function openTab(name){
+  const items=tabs[name]();
+  $('.rows',win).replaceChildren(...items);
+  $('.bar span',win).textContent='v1  |  '+items.length+' items';
+  $$('.tabs button',win).forEach(b=>b.setAttribute('aria-selected',b.textContent===name));
+}
+Object.keys(tabs).forEach(n=>{const b=document.createElement('button');b.type='button';b.role='tab';b.textContent=n;b.onclick=()=>openTab(n);$('.tabs',win).append(b)});
+openTab('Home');
+const demos={
+  row:()=>[row({name:'Speed boost',sub:'Lasts ten seconds',status:'Ready',color:CYAN,btn:'Use',action:s=>s('Active',GREEN)})],
+  header:()=>[head('Weapons'),row({name:'Sword'}),document.createElement('hr'),row({name:'Bow'})],
+  toast:()=>[row({name:'Normal',btn:'Show',action:()=>toast('Saved')}),row({name:'Red',btn:'Show',action:()=>toast('Could not save','#b52f45')})]
+};
+$$('.stage').forEach(s=>s.append(...demos[s.dataset.demo]()));
+
+// Snow scene
+const cv=$('canvas',win),g=cv.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)');
+const flakes=Array.from({length:45},()=>({x:Math.random(),y:Math.random(),d:Math.random(),p:Math.random()*6}));
+const BULBS=['#ff4a54','#ffce54','#54dc82','#5caaff'];
+function tree(x,base,k,far){
+  g.fillStyle=far?'#2c262c':'#5c3e2c';g.fillRect(x-4*k,base-14*k,8*k,14*k);
+  [[42,34],[25,26],[10,18]].forEach(([t,s])=>{
+    const y=base-90*k+t*k;
+    const tri=(h,c)=>{g.fillStyle=c;g.beginPath();g.moveTo(x,y);g.lineTo(x-h,y+h);g.lineTo(x+h,y+h);g.fill()};
+    tri(s*k,far?'#183a3a':'#1c6842');tri(s*.34*k,far?'#607698':'#deeaf8');
+  });
+}
+function hill(cx,top,c,w){g.fillStyle=c;g.beginPath();g.arc(cx,top+w*1.1,w*1.1,0,7);g.fill()}
+function draw(ms){
+  const w=win.clientWidth,h=win.clientHeight,r=devicePixelRatio||1,t=ms/1000;
+  if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
+  g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+  hill(w*.25,h-118,'#2a3c60',w);hill(w*.9,h-108,'#2a3c60',w);
+  [.24,.42,.62,.78].forEach((x,i)=>tree(x*w,h-96,.6+i%2*.15,true));
+  hill(w*.2,h-50,'#687ea4',w);hill(w*.85,h-42,'#7086ac',w);
+  tree(w*.11,h-34,1.25);tree(w*.9,h-30,1.1);
+  for(let i=0;i<=15;i++){g.globalAlpha=.65+.35*Math.sin(t*2.6+i*1.57);g.fillStyle=BULBS[i%4];g.beginPath();g.ellipse(i*w/15,7+7*Math.abs(Math.sin(i*Math.PI/4)),2.5,4,0,0,7);g.fill()}
+  g.fillStyle='#fff';
+  flakes.forEach(f=>{g.globalAlpha=.45+f.d*.45;g.beginPath();g.arc(f.x*w+Math.sin(t*.9+f.p)*(5+f.d*10),(f.y*h+t*(16+f.d*34))%(h+12)-6,.8+f.d*1.5,0,7);g.fill()});
+  g.globalAlpha=1;
+}
+let seen=true;
+new IntersectionObserver(e=>{seen=e[0].isIntersecting}).observe(win);
+(function loop(ms){if(seen&&!plain)draw(still.matches?0:ms||0);requestAnimationFrame(loop)})(0);
+</script>
+</body>
+</html>
