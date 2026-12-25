@@ -31,7 +31,8 @@
 			})
 		end)
 
-		window:SwitchTab("Home")
+		-- Every tab is built once and kept, so element handles stay valid.
+		-- Docs: https://valplex.github.io/ValUI/
 ]]
 
 local UserInputService = game:GetService("UserInputService")
@@ -39,9 +40,10 @@ local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 
 local ValUI = {}
-ValUI.Version = "1.0.0"
+ValUI.Version = "2.0.0"
 
 local rgb = Color3.fromRGB
 local WHITE = Color3.new(1, 1, 1)
@@ -501,6 +503,810 @@ function ValUI.MakeDraggable(handle, target)
 end
 
 ----------------------------------------------------------------
+-- Keyboard hub
+-- One place for every keybind, so capturing a new key can never also
+-- fire a bind. Connected only while something needs it.
+----------------------------------------------------------------
+-- Looked up by number because Roblox renamed it from Unknown to None
+local NO_KEY = Enum.KeyCode:FromValue(0)
+local hub = { binds = {}, connections = nil, capture = nil }
+
+local function hubUpdate()
+	local needed = hub.capture ~= nil or next(hub.binds) ~= nil
+	if needed and not hub.connections then
+		hub.connections = {
+			UserInputService.InputBegan:Connect(function(input, processed)
+				if hub.capture then
+					if input.KeyCode ~= NO_KEY then hub.capture.pick(input.KeyCode) end
+					return
+				end
+				if processed or input.KeyCode == NO_KEY or UserInputService:GetFocusedTextBox() then return end
+				local hit = {}
+				for bind in hub.binds do
+					if bind.key == input.KeyCode then table.insert(hit, bind) end
+				end
+				for _, bind in hit do
+					bind.down = input.KeyCode
+					task.spawn(bind.pressed)
+				end
+			end),
+			UserInputService.InputEnded:Connect(function(input)
+				local hit = {}
+				for bind in hub.binds do
+					if bind.down and bind.down == input.KeyCode then table.insert(hit, bind) end
+				end
+				for _, bind in hit do
+					bind.down = nil
+					if bind.released then task.spawn(bind.released) end
+				end
+			end),
+		}
+	elseif not needed and hub.connections then
+		for _, c in hub.connections do c:Disconnect() end
+		hub.connections = nil
+	end
+end
+
+local function addBind(key, pressed, released)
+	local bind = { key = key, pressed = pressed, released = released }
+	hub.binds[bind] = true
+	hubUpdate()
+	return bind
+end
+
+local function removeBind(bind)
+	if not hub.binds[bind] then return end
+	hub.binds[bind] = nil
+	if bind.down and bind.released then task.spawn(bind.released) end
+	bind.down = nil
+	hubUpdate()
+end
+
+local function setCapture(capture)
+	local old = hub.capture
+	hub.capture = capture
+	if old and old ~= capture then old.cancel() end
+	hubUpdate()
+end
+
+local function isKey(v)
+	return typeof(v) == "EnumItem" and v.EnumType == Enum.KeyCode
+end
+
+----------------------------------------------------------------
+-- Element handles
+-- Toggle, Slider, Input, Keybind and ColorPicker all return one:
+--   handle:Get()               current value
+--   handle:Set(value, silent)  changes it. silent = true skips callbacks
+--   handle:OnChanged(fn)       returns a function that disconnects it
+--   handle:Reset()             back to the default
+--   handle:SetVisible(bool)
+--   handle:Destroy()
+--   handle.Row                 the Frame
+----------------------------------------------------------------
+
+-- Which window a content frame belongs to
+local owners = {}
+local function ownerOf(inst)
+	while inst do
+		if owners[inst] then return owners[inst] end
+		inst = inst.Parent
+	end
+	return nil
+end
+
+-- Row with a name and subtitle, leaving rightSpace pixels free on the right
+local function baseRow(parent, data, order, className, rightSpace)
+	local theme = themeOf(parent)
+	local height = data.height or 50
+	local hasSub = data.sub ~= nil and data.sub ~= ""
+
+	local row = ValUI.Frame(parent, {
+		name = className,
+		size = UDim2.new(1, 0, 0, height),
+		color = theme.Element,
+		corner = 12,
+		order = order,
+	})
+	row.BackgroundTransparency = theme.ElementAlpha
+	local stroke = ValUI.Stroke(row, theme.ElementStroke, 1, 0.45)
+
+	ValUI.Label(row, {
+		name = "NameLabel",
+		size = UDim2.new(1, -rightSpace - 20, 0, hasSub and 18 or height),
+		position = UDim2.fromOffset(20, hasSub and height / 2 - 17 or 0),
+		text = data.name or "",
+		font = ValUI.Fonts.Medium,
+		textSize = 16,
+		truncate = true,
+	})
+	ValUI.Label(row, {
+		name = "SubLabel",
+		size = UDim2.new(1, -rightSpace - 20, 0, 14),
+		position = UDim2.fromOffset(20, height / 2 + 2),
+		text = data.sub or "",
+		color = ValUI.Colors.Dim,
+		textSize = 13,
+		truncate = true,
+	})
+
+	row.MouseEnter:Connect(function()
+		tween(row, 0.25, { BackgroundColor3 = theme.ElementHover })
+		tween(stroke, 0.25, { Transparency = 0 })
+	end)
+	row.MouseLeave:Connect(function()
+		tween(row, 0.35, { BackgroundColor3 = theme.Element })
+		tween(stroke, 0.35, { Transparency = 0.45 })
+	end)
+	return row, theme, height
+end
+
+-- Dark box used by the text and key fields
+local function fieldBox(row, theme, name, width, height, right)
+	local box = ValUI.Frame(row, {
+		name = name,
+		size = UDim2.fromOffset(width, 28),
+		position = UDim2.new(1, -right - width, 0, height / 2 - 14),
+		color = theme.ElementHover,
+		corner = 9,
+	})
+	return box, ValUI.Stroke(box, theme.ElementStroke, 1, 0.2)
+end
+
+local function textBox(parent, props)
+	local box = Instance.new("TextBox")
+	box.Name = "Box"
+	box.Size = UDim2.new(1, -16, 1, 0)
+	box.Position = UDim2.fromOffset(8, 0)
+	box.BackgroundTransparency = 1
+	box.Text = ""
+	box.PlaceholderText = props.placeholder or ""
+	box.PlaceholderColor3 = ValUI.Colors.Dim
+	box.TextColor3 = ValUI.Colors.Text
+	box.Font = ValUI.Fonts.Medium
+	box.TextSize = 14
+	box.TextXAlignment = props.align or Enum.TextXAlignment.Left
+	box.ClearTextOnFocus = props.clearOnFocus or false
+	box.ClipsDescendants = true
+	box.Parent = parent
+	return box
+end
+
+local function clickArea(parent, name, size, position)
+	local hit = Instance.new("TextButton")
+	hit.Name = name
+	hit.Size = size
+	hit.Position = position or UDim2.new()
+	hit.BackgroundTransparency = 1
+	hit.AutoButtonColor = false
+	hit.Text = ""
+	hit.ZIndex = 5
+	hit.Parent = parent
+	return hit
+end
+
+-- Calls fn(x, y), each 0 to 1, while the area is held
+local function dragArea(hit, fn)
+	local active, connections, scroll
+
+	local function stop()
+		if not active then return end
+		active = nil
+		for _, c in connections do c:Disconnect() end
+		if scroll then scroll.ScrollingEnabled = true end
+	end
+	local function update(position)
+		local corner, size = hit.AbsolutePosition, hit.AbsoluteSize
+		if size.X <= 0 or size.Y <= 0 then return end
+		fn(math.clamp((position.X - corner.X) / size.X, 0, 1), math.clamp((position.Y - corner.Y) / size.Y, 0, 1))
+	end
+
+	hit.InputBegan:Connect(function(input)
+		if active then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch then return end
+		active = input
+		-- Otherwise a finger on the slider would scroll the page
+		scroll = hit:FindFirstAncestorOfClass("ScrollingFrame")
+		if scroll then scroll.ScrollingEnabled = false end
+		connections = {
+			UserInputService.InputChanged:Connect(function(changed)
+				if changed == active or (changed.UserInputType == Enum.UserInputType.MouseMovement
+					and active.UserInputType == Enum.UserInputType.MouseButton1) then
+					update(changed.Position)
+				end
+			end),
+			UserInputService.InputEnded:Connect(function(ended)
+				if ended == active or (ended.UserInputType == Enum.UserInputType.MouseButton1
+					and active.UserInputType == Enum.UserInputType.MouseButton1) then
+					stop()
+				end
+			end),
+		}
+		update(input.Position)
+	end)
+	hit.Destroying:Connect(stop)
+end
+
+-- spec.clean(v)  returns a valid value, or nil to refuse it
+-- spec.show(v)   draws it
+-- spec.encode / spec.decode  convert to and from something JSON can hold
+local function newHandle(row, data, default, spec)
+	local listeners = {}
+	local handle = { Row = row, Flag = data.flag, Default = default, Value = default }
+	local owner = ownerOf(row.Parent)
+
+	function handle:Get()
+		return handle.Value
+	end
+
+	function handle:Fire()
+		if spec.changed then task.spawn(spec.changed, handle.Value) end
+		for fn in table.clone(listeners) do task.spawn(fn, handle.Value) end
+	end
+
+	-- Returns false when the value is not usable
+	function handle:Set(value, silent)
+		local cleaned = spec.clean(value)
+		if cleaned == nil then
+			spec.show(handle.Value)
+			return false
+		end
+		local changed = cleaned ~= handle.Value
+		handle.Value = cleaned
+		spec.show(cleaned)
+		if changed then
+			if owner and data.flag then owner.config.changed(handle) end
+			if not silent then handle:Fire() end
+		end
+		return true
+	end
+
+	function handle:Reset()
+		return handle:Set(handle.Default)
+	end
+
+	function handle:OnChanged(fn)
+		-- Wrapped so the same function can be added twice
+		local function listener(value) fn(value) end
+		listeners[listener] = true
+		return function() listeners[listener] = nil end
+	end
+
+	function handle:SetVisible(v)
+		row.Visible = v and true or false
+	end
+
+	function handle:Destroy()
+		row:Destroy()
+	end
+
+	handle.Encode = function() return spec.encode and spec.encode(handle.Value) or handle.Value end
+	handle.Decode = function(raw)
+		if spec.decode then return spec.decode(raw) end
+		return raw
+	end
+
+	spec.show(default, true)
+	if data.flag then
+		if owner then
+			owner.config.register(handle)
+			row.Destroying:Connect(function() owner.config.unregister(handle) end)
+		else
+			warn("[ValUI] Flag \"" .. tostring(data.flag) .. "\" ignored, its element is not inside a window")
+		end
+	end
+	return handle
+end
+
+----------------------------------------------------------------
+-- Toggle
+----------------------------------------------------------------
+function ValUI.Toggle(parent, data, order)
+	data = data or {}
+	local row, theme, height = baseRow(parent, data, order, "Toggle", 70)
+
+	local switch = ValUI.Frame(row, {
+		name = "Switch",
+		size = UDim2.fromOffset(44, 24),
+		position = UDim2.new(1, -58, 0, height / 2 - 12),
+		color = theme.ElementHover,
+		corner = 12,
+	})
+	local stroke = ValUI.Stroke(switch, theme.ElementStroke, 1, 0.2)
+	local knob = ValUI.Frame(switch, {
+		name = "Knob",
+		size = UDim2.fromOffset(18, 18),
+		color = WHITE,
+		corner = 9,
+	})
+
+	local on = data.color or ValUI.Colors.Accent
+	local handle = newHandle(row, data, data.default == true, {
+		changed = data.callback,
+		clean = function(v)
+			if type(v) == "boolean" then return v end
+			return nil
+		end,
+		show = function(v, instant)
+			local time = instant and 0 or 0.25
+			tween(switch, time, { BackgroundColor3 = v and on or theme.ElementHover })
+			tween(stroke, time, { Color = v and on or theme.ElementStroke })
+			tween(knob, time, { Position = UDim2.fromOffset(v and 23 or 3, 3) })
+		end,
+	})
+
+	clickArea(row, "Hit", UDim2.fromScale(1, 1)).MouseButton1Click:Connect(function()
+		handle:Set(not handle.Value)
+	end)
+	return handle
+end
+
+----------------------------------------------------------------
+-- Slider
+----------------------------------------------------------------
+local function decimalsOf(n)
+	for d = 0, 5 do
+		local scaled = n * 10 ^ d
+		if math.abs(scaled - math.round(scaled)) < 1e-6 then return d end
+	end
+	return 6
+end
+
+function ValUI.Slider(parent, data, order)
+	data = data or {}
+	local min, max, step = data.min or 0, data.max or 100, data.step or 1
+	assert(max > min, "[ValUI] Slider max must be above min")
+	assert(step > 0, "[ValUI] Slider step must be above 0")
+	local places = "%." .. math.max(decimalsOf(step), decimalsOf(min), decimalsOf(max)) .. "f"
+	local suffix = data.suffix or ""
+
+	local function clean(v)
+		if type(v) ~= "number" or v ~= v then return nil end
+		if v >= max then return max end
+		if v <= min then return min end
+		-- Formatting removes float noise like 0.30000000000000004
+		return tonumber(string.format(places, math.min(max, min + math.round((v - min) / step) * step)))
+	end
+
+	local row, theme, height = baseRow(parent, data, order, "Slider", 222)
+	local track = ValUI.Frame(row, {
+		name = "Track",
+		size = UDim2.fromOffset(130, 6),
+		position = UDim2.new(1, -208, 0, height / 2 - 3),
+		color = theme.ElementHover,
+		corner = 3,
+	})
+	ValUI.Stroke(track, theme.ElementStroke, 1, 0.2)
+	local fill = ValUI.Frame(track, { name = "Fill", color = data.color or ValUI.Colors.Accent, corner = 3 })
+	local knob = ValUI.Frame(track, { name = "Knob", size = UDim2.fromOffset(16, 16), color = WHITE, corner = 8 })
+	knob.AnchorPoint = Vector2.new(0.5, 0.5)
+	local field = fieldBox(row, theme, "ValueField", 56, height, 12)
+	local box = textBox(field, { align = Enum.TextXAlignment.Center })
+	box.Size = UDim2.new(1, -6, 1, 0)
+	box.Position = UDim2.fromOffset(3, 0)
+
+	local handle = newHandle(row, data, clean(data.default) or min, {
+		changed = data.callback,
+		clean = clean,
+		show = function(v)
+			local alpha = (v - min) / (max - min)
+			fill.Size = UDim2.fromScale(alpha, 1)
+			knob.Position = UDim2.fromScale(alpha, 0.5)
+			box.Text = string.format(places, v) .. suffix
+		end,
+	})
+
+	dragArea(clickArea(row, "Hit", UDim2.fromOffset(130, 28), UDim2.new(1, -208, 0, height / 2 - 14)), function(x)
+		handle:Set(min + (max - min) * x)
+	end)
+	-- Type an exact number. Anything else puts the old one back.
+	box.FocusLost:Connect(function()
+		handle:Set(tonumber(box.Text:match("%-?%d*%.?%d+")))
+	end)
+	return handle
+end
+
+----------------------------------------------------------------
+-- Input (text or numbers)
+----------------------------------------------------------------
+function ValUI.Input(parent, data, order)
+	data = data or {}
+	local width = data.width or 150
+	local row, theme, height = baseRow(parent, data, order, "Input", width + 26)
+	local field, stroke = fieldBox(row, theme, "Field", width, height, 12)
+	local box = textBox(field, { placeholder = data.placeholder, clearOnFocus = data.clearOnFocus })
+
+	local function clean(v)
+		if data.numeric then
+			v = tonumber(v)
+			if v == nil or v ~= v or math.abs(v) == math.huge then return nil end
+			return math.clamp(v, data.min or -math.huge, data.max or math.huge)
+		end
+		if type(v) == "number" then v = tostring(v) end
+		if type(v) ~= "string" then return nil end
+		if data.maxLength and utf8.len(v) and utf8.len(v) > data.maxLength then
+			v = v:sub(1, utf8.offset(v, data.maxLength + 1) - 1)
+		end
+		return v
+	end
+
+	local default = clean(data.default)
+	if default == nil then default = data.numeric and clean(0) or "" end
+	local handle = newHandle(row, data, default, {
+		changed = data.callback,
+		clean = clean,
+		show = function(v) box.Text = tostring(v) end,
+	})
+
+	box.Focused:Connect(function()
+		tween(stroke, 0.25, { Color = ValUI.Colors.Accent, Transparency = 0 })
+	end)
+	box.FocusLost:Connect(function()
+		tween(stroke, 0.25, { Color = theme.ElementStroke, Transparency = 0.2 })
+		handle:Set(box.Text)
+	end)
+	return handle
+end
+
+----------------------------------------------------------------
+-- Keybind
+-- callback runs on press. With hold = true it gets true, then false on release.
+-- changed runs when the key is rebound.
+-- menuKey = true makes it control the window's own show / hide key.
+----------------------------------------------------------------
+function ValUI.Keybind(parent, data, order)
+	data = data or {}
+	local window = ownerOf(parent)
+	local isMenu = data.menuKey == true
+	assert(not isMenu or window, "[ValUI] A menuKey Keybind must be inside a window")
+
+	local row, theme, height = baseRow(parent, data, order, "Keybind", 122)
+	local field, stroke = fieldBox(row, theme, "Field", 96, height, 12)
+	local label = ValUI.Label(field, {
+		name = "KeyLabel",
+		size = UDim2.new(1, -12, 1, 0),
+		position = UDim2.fromOffset(6, 0),
+		font = ValUI.Fonts.Medium,
+		align = Enum.TextXAlignment.Center,
+		truncate = true,
+	})
+
+	local bind, capture
+	local default = isKey(data.default) and data.default or NO_KEY
+	if isMenu then default = isKey(data.default) and data.default or window:GetToggleKey() end
+
+	local handle = newHandle(row, data, default, {
+		changed = data.changed,
+		clean = function(v)
+			if v == nil then v = NO_KEY end
+			-- Without a key the menu could never be opened again
+			if not isKey(v) or (isMenu and v == NO_KEY) then return nil end
+			return v
+		end,
+		show = function(v)
+			label.Text = v == NO_KEY and "None" or v.Name
+			if bind then bind.key = v end
+			if isMenu then window:SetToggleKey(v) end
+		end,
+		encode = function(v) return v == NO_KEY and "" or v.Name end,
+		decode = function(raw)
+			if type(raw) ~= "string" then return false end
+			if raw == "" then return NO_KEY end
+			local ok, key = pcall(function() return Enum.KeyCode[raw] end)
+			return ok and key or false
+		end,
+	})
+
+	if isMenu then
+		window.menuBinds[handle] = true
+	else
+		bind = addBind(handle.Value, function()
+			if data.callback then data.callback(data.hold and true or handle.Value) end
+		end, data.hold and function()
+			if data.callback then data.callback(false) end
+		end or nil)
+	end
+
+	local function endCapture()
+		capture = nil
+		tween(stroke, 0.25, { Color = theme.ElementStroke, Transparency = 0.2 })
+		label.Text = handle.Value == NO_KEY and "None" or handle.Value.Name
+	end
+	clickArea(field, "Hit", UDim2.fromScale(1, 1)).MouseButton1Click:Connect(function()
+		if capture then
+			setCapture(nil)
+			return
+		end
+		capture = {
+			cancel = endCapture,
+			pick = function(key)
+				setCapture(nil)
+				if key == Enum.KeyCode.Escape then return end
+				handle:Set(key == Enum.KeyCode.Backspace and NO_KEY or key)
+			end,
+		}
+		label.Text = "Press a key"
+		tween(stroke, 0.25, { Color = ValUI.Colors.Accent, Transparency = 0 })
+		setCapture(capture)
+	end)
+
+	row.Destroying:Connect(function()
+		if capture then setCapture(nil) end
+		if bind then removeBind(bind) end
+		if isMenu then window.menuBinds[handle] = nil end
+	end)
+	return handle
+end
+
+----------------------------------------------------------------
+-- ColorPicker (click the row to open it)
+----------------------------------------------------------------
+local RAINBOW = {}
+for i = 0, 6 do
+	RAINBOW[i + 1] = ColorSequenceKeypoint.new(i / 6, Color3.fromHSV(i / 6 % 1, 1, 1))
+end
+
+local function hexToColor(text)
+	local hex = type(text) == "string" and text:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+	return hex and Color3.fromHex(hex) or nil
+end
+
+function ValUI.ColorPicker(parent, data, order)
+	data = data or {}
+	local row, theme, height = baseRow(parent, data, order, "ColorPicker", 70)
+	row.ClipsDescendants = true
+
+	local swatch = ValUI.Frame(row, {
+		name = "Swatch",
+		size = UDim2.fromOffset(44, 24),
+		position = UDim2.new(1, -58, 0, height / 2 - 12),
+		corner = 8,
+	})
+	ValUI.Stroke(swatch, WHITE, 1, 0.6)
+
+	local panel = ValUI.Frame(row, {
+		name = "Panel",
+		size = UDim2.new(1, -40, 0, 146),
+		position = UDim2.fromOffset(20, height + 2),
+		transparent = true,
+	})
+	panel.Visible = false
+
+	-- Saturation runs left to right, brightness bottom to top
+	local square = ValUI.Frame(panel, { name = "Square", size = UDim2.new(1, 0, 0, 80), corner = 8 })
+	local whiteLayer = ValUI.Frame(square, { name = "White", size = UDim2.fromScale(1, 1), color = WHITE, corner = 8 })
+	gradient(whiteLayer, ColorSequence.new(WHITE), 0, NumberSequence.new(0, 1))
+	local blackLayer = ValUI.Frame(square, { name = "Black", size = UDim2.fromScale(1, 1), color = Color3.new(), corner = 8 })
+	gradient(blackLayer, ColorSequence.new(WHITE), 90, NumberSequence.new(1, 0))
+	blackLayer.ZIndex = 2
+
+	local hue = ValUI.Frame(panel, {
+		name = "Hue",
+		size = UDim2.new(1, 0, 0, 12),
+		position = UDim2.fromOffset(0, 90),
+		color = WHITE,
+		corner = 6,
+	})
+	gradient(hue, ColorSequence.new(RAINBOW), 0)
+
+	local function cursor(on)
+		local c = ValUI.Frame(on, { name = "Cursor", size = UDim2.fromOffset(12, 12), corner = 6 })
+		c.AnchorPoint = Vector2.new(0.5, 0.5)
+		c.ZIndex = 3
+		ValUI.Stroke(c, WHITE, 2)
+		return c
+	end
+	local squareCursor, hueCursor = cursor(square), cursor(hue)
+
+	local hexField = ValUI.Frame(panel, {
+		name = "HexField",
+		size = UDim2.fromOffset(96, 26),
+		position = UDim2.fromOffset(0, 112),
+		color = theme.ElementHover,
+		corner = 8,
+	})
+	local hexBox = textBox(hexField, { align = Enum.TextXAlignment.Center })
+
+	-- Kept apart from the color, since grey and black have no hue of their own
+	local h, s, v = 0, 0, 1
+	local dragging = false
+
+	local handle = newHandle(row, data, typeof(data.default) == "Color3" and data.default or WHITE, {
+		changed = data.callback,
+		clean = function(c)
+			if typeof(c) == "Color3" then return c end
+			return hexToColor(c)
+		end,
+		show = function(c)
+			if not dragging then
+				local newH, newS, newV = c:ToHSV()
+				if newS > 0 and newV > 0 then h = newH end
+				if newV > 0 then s = newS end
+				v = newV
+			end
+			swatch.BackgroundColor3 = c
+			square.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+			squareCursor.BackgroundColor3 = c
+			squareCursor.Position = UDim2.fromScale(s, 1 - v)
+			hueCursor.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+			hueCursor.Position = UDim2.fromScale(h, 0.5)
+			hexBox.Text = "#" .. c:ToHex():upper()
+		end,
+		encode = function(c) return "#" .. c:ToHex() end,
+		decode = function(raw) return hexToColor(raw) or false end,
+	})
+
+	local function drag()
+		dragging = true
+		handle:Set(Color3.fromHSV(h, s, v))
+		dragging = false
+	end
+	dragArea(clickArea(square, "Hit", UDim2.fromScale(1, 1)), function(x, y)
+		s, v = x, 1 - y
+		drag()
+	end)
+	dragArea(clickArea(hue, "Hit", UDim2.new(1, 0, 1, 10), UDim2.fromOffset(0, -5)), function(x)
+		h = math.min(x, 0.999) -- 1 is the same red as 0
+		drag()
+	end)
+	hexBox.FocusLost:Connect(function() handle:Set(hexBox.Text) end)
+
+	local open, token = false, 0
+	function handle:SetOpen(value)
+		open = value and true or false
+		token += 1
+		local mine = token
+		if open then panel.Visible = true end
+		local t = tween(row, 0.3, { Size = UDim2.new(1, 0, 0, open and height + 150 or height) })
+		local function finish()
+			if mine == token and not open then panel.Visible = false end
+		end
+		if t then t.Completed:Once(finish) else finish() end
+	end
+	clickArea(row, "Hit", UDim2.new(1, 0, 0, height)).MouseButton1Click:Connect(function()
+		handle:SetOpen(not open)
+	end)
+	return handle
+end
+
+----------------------------------------------------------------
+-- Config
+-- Remembers every element that has a flag. Roblox gives client UI nowhere
+-- to save, so the caller supplies load and save. Without them, configs last
+-- until the player leaves.
+--   config = {
+--       name = "default",
+--       autoSave = true,   -- save a second after a change
+--       autoLoad = true,   -- load when the window opens
+--       load = function(name) return text end,  -- nil when nothing is saved
+--       save = function(name, text) end,
+--   }
+----------------------------------------------------------------
+local sessionConfigs = {}
+
+local function newConfig(options)
+	local on = options ~= nil
+	options = options or {}
+	local load = options.load or function(name) return sessionConfigs[name] end
+	local save = options.save or function(name, text) sessionConfigs[name] = text end
+
+	local config = { flags = {}, enabled = on, name = options.name or "default" }
+	local data = {}      -- flag = JSON friendly value, kept for tabs not built yet
+	local pending = {}   -- flags loaded but not yet given to an element
+	local loading = false
+	-- Stays false after a failed load, so autosave cannot wipe good data
+	local ready = options.autoLoad == false
+	local closed = false
+	local dirty, saveToken, loadToken = false, 0, 0
+
+	local function apply(handle, fire)
+		local value = handle.Decode(data[handle.Flag])
+		loading = true
+		local ok = handle:Set(value, true)
+		-- A saved value that no longer makes sense falls back to the default
+		if not ok then handle:Reset() end
+		loading = false
+		if ok and fire then handle:Fire() end
+	end
+
+	function config.register(handle)
+		local flag = handle.Flag
+		if config.flags[flag] then warn("[ValUI] Flag \"" .. tostring(flag) .. "\" is used twice") end
+		config.flags[flag] = handle
+		if data[flag] == nil then return end
+		apply(handle, false)
+		if pending[flag] then
+			pending[flag] = nil
+			-- Deferred, so the caller has the handle before its callback runs
+			task.defer(function()
+				if config.flags[flag] == handle then handle:Fire() end
+			end)
+		end
+	end
+
+	function config.unregister(handle)
+		if config.flags[handle.Flag] == handle then config.flags[handle.Flag] = nil end
+	end
+
+	function config.changed(handle)
+		if loading or closed then return end
+		data[handle.Flag] = handle.Encode()
+		dirty = true
+		if not on or not ready or options.autoSave == false then return end
+		saveToken += 1
+		local token = saveToken
+		task.delay(1, function()
+			if token == saveToken and dirty then config.save() end
+		end)
+	end
+
+	function config.save(name)
+		for flag, handle in config.flags do data[flag] = handle.Encode() end
+		saveToken += 1
+		dirty = false
+		local text = HttpService:JSONEncode(data)
+		local ok, err = pcall(save, name or config.name, text)
+		if not ok then
+			dirty = true
+			warn("[ValUI] Config did not save:", err)
+			return false, err
+		end
+		if name == nil then ready = true end
+		return true
+	end
+
+	function config.load(name)
+		loadToken += 1
+		local token = loadToken
+		local ok, text = pcall(load, name or config.name)
+		if token ~= loadToken then return false, "Another load started" end
+		if not ok then
+			warn("[ValUI] Config did not load:", text)
+			return false, text
+		end
+		if text == nil or text == "" then
+			ready = true
+			return false, "Nothing saved"
+		end
+		local decoded, result = pcall(function() return HttpService:JSONDecode(text) end)
+		if not decoded or type(result) ~= "table" then
+			warn("[ValUI] Config is not valid JSON, so it was ignored")
+			return false, "Bad data"
+		end
+
+		data, pending = result, {}
+		for flag in data do pending[flag] = true end
+		for flag, handle in table.clone(config.flags) do
+			pending[flag] = nil
+			if data[flag] ~= nil then
+				apply(handle, true)
+			else
+				loading = true
+				handle:Reset()
+				loading = false
+			end
+		end
+		ready, dirty = true, false
+		return true
+	end
+
+	function config.reset()
+		data, pending = {}, {}
+		for _, handle in table.clone(config.flags) do handle:Reset() end
+	end
+
+	-- Runs on unload. Saves anything still waiting on the autosave delay.
+	function config.close()
+		closed = true
+		if on and ready and dirty and options.autoSave ~= false then config.save() end
+		saveToken += 1
+	end
+
+	return config
+end
+
+----------------------------------------------------------------
 -- Christmas scene (drawn from plain UI shapes, no image assets)
 ----------------------------------------------------------------
 local BULBS = { rgb(255, 74, 84), rgb(255, 206, 84), rgb(84, 220, 130), rgb(92, 170, 255) }
@@ -728,6 +1534,8 @@ local TAB_STATES = {
 	unselected = { background = 0.7,  stroke = 0.65, text = 0.35 },
 }
 
+local openWindows = {}
+
 function ValUI.Window(props)
 	props = props or {}
 	local size = props.size or { 475, 500 }
@@ -737,6 +1545,7 @@ function ValUI.Window(props)
 	local theme = ValUI.Themes[themeName]
 	local tabs = props.tabs or {}
 	local hasTabs = #tabs > 0
+	local window = {}
 
 	-- ScreenGui
 	local gui = Instance.new("ScreenGui")
@@ -940,12 +1749,8 @@ function ValUI.Window(props)
 	end)
 	ValUI.MakeDraggable(dragHit, frame)
 
-	-- Toggle key
-	local toggleConnection = UserInputService.InputBegan:Connect(function(input, processed)
-		if processed then return end
-		if input.KeyCode == toggleKey then setVisible(not (shown and frame.Visible)) end
-	end)
-	gui.Destroying:Connect(function() toggleConnection:Disconnect() end)
+	-- Menu key
+	local menuBind = addBind(toggleKey, function() setVisible(not (shown and frame.Visible)) end)
 
 	-- Content. Body clips the slide animation between tabs.
 	local bodyTop = hasTabs and (TOPBAR + STRIP + 2) or TOPBAR
@@ -956,16 +1761,35 @@ function ValUI.Window(props)
 		transparent = true,
 	})
 	body.ClipsDescendants = true
-	local scroll = ValUI.ScrollFrame(body, { name = "Content", transparent = true })
-	scroll:SetAttribute("ValUITheme", themeName)
-	ValUI.Padding(scroll, 6, 19, 14, 19)
+
+	-- One page per tab, built the first time it opens and then kept
+	local pages = {}
+	local tabCallbacks = {}
+	local rebuilds = {}
+	local function newFrame(visible)
+		local scroll = ValUI.ScrollFrame(body, { name = "Content", transparent = true })
+		scroll.Visible = visible
+		scroll:SetAttribute("ValUITheme", themeName)
+		ValUI.Padding(scroll, 6, 19, 14, 19)
+		owners[scroll] = window
+		return scroll
+	end
+	local function getPage(name)
+		if not pages[name] then pages[name] = { frame = newFrame(false), built = false } end
+		return pages[name]
+	end
+	local function build(name)
+		local page = getPage(name)
+		if page.built or not tabCallbacks[name] then return end
+		page.built = true
+		local ok, err = pcall(tabCallbacks[name], page.frame)
+		if not ok then warn("[ValUI] Tab error:", err) end
+	end
 
 	-- Tab strip
 	local sidebar
 	local tabButtons = {}
 	local activeTab = ""
-	local tabCallbacks = {}
-	local window = {}
 
 	local function styleTab(entry, state, duration)
 		local s = TAB_STATES[state]
@@ -1049,6 +1873,8 @@ function ValUI.Window(props)
 			btn.MouseButton1Click:Connect(function() window:SwitchTab(tab.name) end)
 
 			tabButtons[tab.name] = entry
+			rebuilds[tab.name] = tab.rebuild == true
+			getPage(tab.name)
 		end
 	end
 
@@ -1058,9 +1884,12 @@ function ValUI.Window(props)
 	window.TitleBar = titleBar
 	window.TitleLabel = titleLabel
 	window.Profile = profile
-	window.Content = scroll
+	window.Content = hasTabs and pages[tabs[1].name].frame or newFrame(true)
 	window.CountLabel = countLabel
 	window.Sidebar = sidebar
+	window.menuBinds = {}
+	window.config = newConfig(props.config)
+	window.Flags = window.config.flags
 
 	function window:SetVisible(v)
 		setVisible(v)
@@ -1071,7 +1900,7 @@ function ValUI.Window(props)
 	end
 
 	function window:ClearContent()
-		for _, child in scroll:GetChildren() do
+		for _, child in window.Content:GetChildren() do
 			if child:IsA("GuiObject") then child:Destroy() end
 		end
 	end
@@ -1080,20 +1909,78 @@ function ValUI.Window(props)
 		setCount(n .. " items")
 	end
 
+	-- The callback fills the tab once, the first time it opens
 	function window:SetTabCallback(name, fn)
 		tabCallbacks[name] = fn
+		getPage(name).built = false
+	end
+
+	-- The tab's frame, for adding elements without a callback
+	function window:Tab(name)
+		return getPage(name).frame
+	end
+
+	function window:GetToggleKey()
+		return menuBind.key
+	end
+
+	function window:SetToggleKey(key)
+		assert(isKey(key) and key ~= NO_KEY, "[ValUI] SetToggleKey needs an Enum.KeyCode")
+		if menuBind.key == key then return end
+		menuBind.key = key
+		for handle in table.clone(window.menuBinds) do handle:Set(key) end
+	end
+
+	-- Both return true, or false and a reason. They can yield.
+	function window:SaveConfig(name)
+		return window.config.save(name)
+	end
+
+	function window:LoadConfig(name)
+		return window.config.load(name)
+	end
+
+	function window:ResetConfig()
+		window.config.reset()
+	end
+
+	local unloaded = false
+	local cleanups = {}
+	function window:OnUnload(fn)
+		table.insert(cleanups, fn)
+	end
+
+	-- Removes the window, its keybinds and connections, then runs OnUnload functions
+	function window:Unload()
+		if unloaded then return end
+		unloaded = true
+		openWindows[window] = nil
+		-- Spawned because save can yield. It reads every value before it does.
+		task.spawn(window.config.close)
+		removeBind(menuBind)
+		gui:Destroy()
+		for frameKey, owner in table.clone(owners) do
+			if owner == window then owners[frameKey] = nil end
+		end
+		for _, fn in cleanups do task.spawn(fn) end
 	end
 
 	function window:Destroy()
-		gui:Destroy()
+		window:Unload()
 	end
+	gui.Destroying:Connect(function() window:Unload() end)
 
 	local switchToken = 0
-	function window:SwitchTab(name)
-		if not hasTabs then return end
+	local function open(name, force)
+		if not tabButtons[name] and not tabCallbacks[name] and not pages[name] then
+			warn("[ValUI] There is no tab named " .. tostring(name))
+			return
+		end
+		if name == activeTab and not force and getPage(name).built then return end
 		switchToken += 1
 		local token = switchToken
 		local previous, current = tabButtons[activeTab], tabButtons[name]
+		local last = pages[activeTab]
 		activeTab = name
 
 		for tabName, entry in tabButtons do
@@ -1110,9 +1997,18 @@ function ValUI.Window(props)
 			end
 		end
 
-		window:ClearContent()
-		scroll.CanvasPosition = Vector2.zero
-		setCount("Loading...")
+		local page = getPage(name)
+		if tabCallbacks[name] and page.built and (force or rebuilds[name]) then
+			-- A new frame, so an old callback that is still waiting cannot add to it
+			owners[page.frame] = nil
+			page.frame:Destroy()
+			page.frame = newFrame(false)
+			page.built = false
+		end
+		if last and last ~= page then last.frame.Visible = false end
+		page.frame.Visible = true
+		window.Content = page.frame
+		if not page.built and tabCallbacks[name] then setCount("Loading...") end
 
 		-- Slide in from the side the new tab is on
 		if animated() then
@@ -1120,40 +2016,59 @@ function ValUI.Window(props)
 			if previous and current and previous ~= current then
 				from = current.index > previous.index and 60 or -60
 			end
-			scroll.Position = UDim2.fromOffset(from, from == 0 and 14 or 0)
-			tween(scroll, 0.45, { Position = UDim2.new() })
+			page.frame.Position = UDim2.fromOffset(from, from == 0 and 14 or 0)
+			tween(page.frame, 0.45, { Position = UDim2.new() })
 		end
 
-		if tabCallbacks[name] then
-			local ok, err = pcall(tabCallbacks[name], scroll)
-			if not ok then warn("[ValUI] Tab error:", err) end
-		end
+		build(name)
 
-		-- A callback can yield. If another tab was opened meanwhile, leave its labels alone.
-		if token ~= switchToken then return end
+		-- A callback can yield. If another tab was opened meanwhile, leave its count alone.
+		if token ~= switchToken or unloaded then return end
 		local count = 0
-		for _, child in scroll:GetChildren() do
+		for _, child in page.frame:GetChildren() do
 			if child:IsA("GuiObject") then count += 1 end
 		end
 		window:SetCount(count)
 	end
 
-	-- Reloads the open tab (clicking its pill does the same)
+	function window:SwitchTab(name)
+		if hasTabs then open(name, rebuilds[name]) end
+	end
+
+	-- Runs the open tab's callback again. Handles from that tab stop working.
 	function window:Refresh()
-		if activeTab ~= "" then window:SwitchTab(activeTab) end
+		if activeTab ~= "" then open(activeTab, true) end
 	end
 
 	gui.Parent = props.parent or Players.LocalPlayer.PlayerGui
 	if props.visible ~= false then setVisible(true) end
 
-	-- Auto-open first tab, unless the caller already opened one
-	if hasTabs and props.autoStart ~= false then
-		task.defer(function()
-			if activeTab == "" then window:SwitchTab(tabs[1].name) end
-		end)
-	end
+	openWindows[window] = true
+
+	-- Deferred, so the caller can set callbacks first. Opens the first tab unless
+	-- the caller already opened one, then loads the config.
+	task.defer(function()
+		if unloaded then return end
+		if hasTabs and props.autoStart ~= false and activeTab == "" then
+			task.spawn(function() window:SwitchTab(tabs[1].name) end)
+		end
+		if not window.config.enabled then return end
+		-- Saved settings should apply without the player opening each tab
+		for _, tab in tabs do
+			if not rebuilds[tab.name] then task.spawn(build, tab.name) end
+		end
+		if props.config.autoLoad ~= false then window.config.load() end
+	end)
 
 	return window
+end
+
+-- Unloads every window and toast
+local toastGuis = {}
+function ValUI.Unload()
+	for window in table.clone(openWindows) do window:Unload() end
+	for gui in table.clone(toastGuis) do gui:Destroy() end
+	table.clear(toastGuis)
 end
 
 ----------------------------------------------------------------
@@ -1170,6 +2085,8 @@ function ValUI.Toast(text, duration, color, parent)
 		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 		gui.DisplayOrder = 200
 		gui.Parent = parent
+		toastGuis[gui] = true
+		gui.Destroying:Connect(function() toastGuis[gui] = nil end)
 		local list = ValUI.ListLayout(gui, 8)
 		list.HorizontalAlignment = Enum.HorizontalAlignment.Right
 		list.VerticalAlignment = Enum.VerticalAlignment.Bottom
@@ -1222,8 +2139,8 @@ end
 
 ----------------------------------------------------------------
 -- Login screen
--- Codes are checked by the LoginServer script through the LoginCheck
--- RemoteFunction, so they never exist on the client.
+-- Codes are checked by your own server script through a RemoteFunction
+-- named LoginCheck, so they never exist on the client.
 --   ValUI.Login({ title = "Welcome", onSuccess = function() ... end })
 ----------------------------------------------------------------
 function ValUI.Login(props)
