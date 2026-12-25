@@ -73,6 +73,14 @@ td:first-child{min-width:128px}
 .row i:not(:empty)::before{content:"";width:6px;height:6px;border-radius:9px;background:currentColor}
 .row button{font:500 14px var(--sans);min-width:60px;height:28px;padding:0 10px;color:#fff;background:#117a57;border:0;border-radius:9px;cursor:pointer}
 .row button:hover{background:#17906a}.row button:active{transform:scale(.93)}
+.sw{width:44px;height:24px!important;min-width:44px!important;padding:0!important;border-radius:12px!important;background:#202940!important;border:1px solid #445478!important;position:relative}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:9px;background:#fff;transition:left .2s}
+.sw[aria-checked=true]{background:var(--pine)!important}.sw[aria-checked=true]::after{left:22px}
+.row input[type=range]{width:130px;min-width:60px;accent-color:var(--pine)}
+.row input[type=text]{width:150px;min-width:0;height:28px;padding:0 8px;font:500 14px var(--sans);color:#fff;background:#202940;border:1px solid #445478;border-radius:9px}
+.row input[type=color]{width:44px;height:26px;padding:0;border:1px solid #ffffff66;border-radius:8px;background:none;cursor:pointer}
+.row .key{min-width:96px;background:#202940;border:1px solid #445478}
+.row output{min-width:40px;text-align:right;font-size:14px}
 .head{font-weight:500;font-size:15px;padding:2px 10px;color:#ffffffcc}
 .stage{background:linear-gradient(#080d1e,#1e2e50);border-radius:12px;padding:16px;margin:0 0 12px;display:grid;gap:7px}
 .stage hr{width:100%;border:0;border-top:1px solid #445478;margin:0}
@@ -95,16 +103,27 @@ td:first-child{min-width:128px}
 <li><a href="#install">Install</a></li>
 <li><a href="#first-window">Your first window</a></li>
 <li><a href="#how-it-works">How it works</a></li>
+<li><a href="#handles">Handles</a></li>
 </ul>
 <h2>Components</h2>
 <ul>
 <li><a href="#window">Window</a></li>
 <li><a href="#row">Row</a></li>
+<li><a href="#toggle">Toggle</a></li>
+<li><a href="#slider">Slider</a></li>
+<li><a href="#input">Text input</a></li>
+<li><a href="#keybind">Keybind</a></li>
+<li><a href="#color-picker">Color picker</a></li>
 <li><a href="#header">Header and Separator</a></li>
 <li><a href="#toast">Toast</a></li>
 <li><a href="#button">Button</a></li>
 <li><a href="#low-level">Label, Frame and ScrollFrame</a></li>
 <li><a href="#login">Login</a></li>
+</ul>
+<h2>Window features</h2>
+<ul>
+<li><a href="#config">Config</a></li>
+<li><a href="#unload">Unload</a></li>
 </ul>
 <h2>Styling</h2>
 <ul>
@@ -124,7 +143,7 @@ td:first-child{min-width:128px}
 <div class="hero">
 <div>
 <h1>Build a Roblox menu in one script.</h1>
-<p>Windows, tabs, rows, toasts and a login screen. Click around the window to try it.</p>
+<p>Tabs, toggles, sliders, keybinds, color pickers and saved settings. Click around the window to try it.</p>
 <a class="go" href="#install">Install Val UI</a>
 </div>
 <div class="win" id="win">
@@ -191,22 +210,45 @@ end)</code></pre>
 </section>
 <section id="how-it-works">
 <h2><a href="#how-it-works">How it works</a></h2>
-<p>A window has tabs. Each tab has one callback. The callback fills the <code>content</code> frame with rows.</p>
-<p>Opening a tab clears the old rows and runs the callback again. So rows do not remember anything. Keep state in variables outside the callback.</p>
-<pre data-lang="lua"><code>local musicOn = true -- outside, so it survives tab switches
+<p>A window has tabs. Each tab has one callback, which fills the <code>content</code> frame.</p>
+<p>The callback runs once, the first time the tab opens. After that the tab is kept. So every element you make stays valid for as long as the window exists.</p>
+<pre data-lang="lua"><code>local speed -- kept outside, so any code can use it
 
 window:SetTabCallback(&quot;Settings&quot;, function(content)
-	ValUI.Row(content, {
-		name = &quot;Music&quot;,
-		status = musicOn and &quot;On&quot; or &quot;Off&quot;,
-		color = musicOn and ValUI.Colors.Green or ValUI.Colors.Red,
-		btn = &quot;Toggle&quot;,
-		action = function(setStatus)
-			musicOn = not musicOn
-			setStatus(musicOn and &quot;On&quot; or &quot;Off&quot;, musicOn and ValUI.Colors.Green or ValUI.Colors.Red)
-		end,
-	})
+	speed = ValUI.Slider(content, { name = &quot;Speed&quot;, min = 16, max = 100, default = 16 })
 end)</code></pre>
+<h3>Skip the callback</h3>
+<p>You can also add elements straight to a tab. They exist right away.</p>
+<pre data-lang="lua"><code>local settings = window:Tab(&quot;Settings&quot;)
+local music = ValUI.Toggle(settings, { name = &quot;Music&quot;, default = true })
+print(music:Get())</code></pre>
+<h3>Tabs that need fresh data</h3>
+<p>Set <code>rebuild = true</code> on a tab to run its callback every time it opens. Use it for lists that change, such as players. Handles from that tab stop working once it rebuilds.</p>
+<p class="note">Coming from 1.0? Callbacks used to run on every tab switch. Add <code>rebuild = true</code> to any tab that relied on that.</p>
+</section>
+<section id="handles">
+<h2><a href="#handles">Handles</a></h2>
+<p>Toggle, Slider, Input, Keybind and ColorPicker each return a handle.</p>
+<pre data-lang="lua"><code>local music = ValUI.Toggle(content, { name = &quot;Music&quot; })
+
+print(music:Get())
+music:Set(true)
+local stop = music:OnChanged(function(on) print(&quot;Music is&quot;, on) end)
+stop() -- stops listening</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Method</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>handle:Get()</code></td><td>Returns the value.</td></tr>
+<tr><td><code>handle:Set(value)</code></td><td>Changes it and runs the callback. Returns <code>false</code> if the value is not valid.</td></tr>
+<tr><td><code>handle:Set(value, true)</code></td><td>Changes it without running the callback.</td></tr>
+<tr><td><code>handle:OnChanged(fn)</code></td><td>Runs <code>fn</code> on every change. Returns a function that stops it.</td></tr>
+<tr><td><code>handle:Reset()</code></td><td>Goes back to the default.</td></tr>
+<tr><td><code>handle:SetVisible(bool)</code></td><td>Shows or hides the row.</td></tr>
+<tr><td><code>handle:Destroy()</code></td><td>Removes the row.</td></tr>
+<tr><td><code>handle.Row</code></td><td>The Frame itself.</td></tr>
+</tbody></table></div>
+<p>All five share <code>name</code>, <code>sub</code>, <code>height</code>, <code>default</code>, <code>callback</code> and <code>flag</code>. The third argument is the order. <code>flag</code> is the name used by Config.</p>
+<p>The callback does not run for the default value. Call your own code once if you need it at the start.</p>
 </section>
 <section id="window">
 <h2><a href="#window">Window</a></h2>
@@ -223,6 +265,7 @@ end)</code></pre>
 <tr><td><code>statusBar</code></td><td>boolean</td><td><code>true</code></td><td>Clock and FPS along the bottom.</td></tr>
 <tr><td><code>visible</code></td><td>boolean</td><td><code>true</code></td><td>Set <code>false</code> to start hidden.</td></tr>
 <tr><td><code>autoStart</code></td><td>boolean</td><td><code>true</code></td><td>Opens the first tab for you.</td></tr>
+<tr><td><code>config</code></td><td>table</td><td>none</td><td>Remembers settings. See Config.</td></tr>
 <tr><td><code>name</code></td><td>string</td><td><code>"ValUIWindow"</code></td><td>Name of the ScreenGui.</td></tr>
 <tr><td><code>displayOrder</code></td><td>number</td><td><code>100</code></td><td>Which ScreenGui draws on top.</td></tr>
 <tr><td><code>parent</code></td><td>Instance</td><td>PlayerGui</td><td>Where the ScreenGui goes.</td></tr>
@@ -234,6 +277,7 @@ end)</code></pre>
 <tr><td><code>name</code></td><td>string</td><td>Pill text. Must be unique.</td></tr>
 <tr><td><code>icon</code></td><td>number or string</td><td>Image asset id, or an <code>rbxassetid://</code> string.</td></tr>
 <tr><td><code>color</code></td><td>Color3</td><td>Tints the icon.</td></tr>
+<tr><td><code>rebuild</code></td><td>boolean</td><td>Runs the callback on every open.</td></tr>
 </tbody></table></div>
 <h3>Methods</h3>
 <div class="scroll"><table>
@@ -241,15 +285,22 @@ end)</code></pre>
 <tbody>
 <tr><td><code>window:SetTabCallback(name, fn)</code></td><td>Sets what a tab shows. <code>fn</code> receives <code>content</code>.</td></tr>
 <tr><td><code>window:SwitchTab(name)</code></td><td>Opens a tab.</td></tr>
-<tr><td><code>window:Refresh()</code></td><td>Runs the open tab's callback again.</td></tr>
+<tr><td><code>window:Refresh()</code></td><td>Runs the open tab's callback again and replaces its elements.</td></tr>
+<tr><td><code>window:Tab(name)</code></td><td>Returns a tab's frame, so you can add to it.</td></tr>
+<tr><td><code>window:SetToggleKey(key)</code></td><td>Changes the menu key.</td></tr>
+<tr><td><code>window:GetToggleKey()</code></td><td>Returns the menu key.</td></tr>
+<tr><td><code>window:SaveConfig(name)</code></td><td>Saves now. The name is optional.</td></tr>
+<tr><td><code>window:LoadConfig(name)</code></td><td>Loads now. The name is optional.</td></tr>
+<tr><td><code>window:ResetConfig()</code></td><td>Puts every flagged element back to its default.</td></tr>
+<tr><td><code>window:OnUnload(fn)</code></td><td>Runs <code>fn</code> when the window unloads.</td></tr>
 <tr><td><code>window:SetVisible(bool)</code></td><td>Shows or hides with the animation.</td></tr>
 <tr><td><code>window:SetTitle(text)</code></td><td>Changes the title.</td></tr>
 <tr><td><code>window:SetCount(n)</code></td><td>Changes the item count. Every tab switch resets it.</td></tr>
 <tr><td><code>window:ClearContent()</code></td><td>Removes all rows from the open tab.</td></tr>
-<tr><td><code>window:Destroy()</code></td><td>Removes the window for good.</td></tr>
+<tr><td><code>window:Unload()</code></td><td>Removes the window for good. <code>window:Destroy()</code> does the same.</td></tr>
 </tbody></table></div>
 <h3>Instances you can reach</h3>
-<p><code>window.Gui</code>, <code>window.Frame</code>, <code>window.TitleBar</code>, <code>window.TitleLabel</code>, <code>window.CountLabel</code>, <code>window.Profile</code>, <code>window.Content</code> and <code>window.Sidebar</code>. <code>Sidebar</code> is nil when there are no tabs.</p>
+<p><code>window.Gui</code>, <code>window.Frame</code>, <code>window.TitleBar</code>, <code>window.TitleLabel</code>, <code>window.CountLabel</code>, <code>window.Profile</code>, <code>window.Content</code>, <code>window.Sidebar</code> and <code>window.Flags</code>. <code>Content</code> is the open tab. <code>Sidebar</code> is nil when there are no tabs.</p>
 <h3>A window with no tabs</h3>
 <pre data-lang="lua"><code>local window = ValUI.Window({ title = &quot;Shop&quot;, size = { 400, 320 } })
 ValUI.Row(window.Content, { name = &quot;Sword&quot;, sub = &quot;100 coins&quot;, btn = &quot;Buy&quot; })</code></pre>
@@ -281,6 +332,112 @@ ValUI.Row(window.Content, { name = &quot;Sword&quot;, sub = &quot;100 coins&quot
 </tbody></table></div>
 <p>The third argument is the order. Lower numbers sit higher.</p>
 <p><code>setStatus(text, color)</code> updates the status. An empty string hides the dot. Row also returns it, so other code can call it.</p>
+</section>
+<section id="toggle">
+<h2><a href="#toggle">Toggle</a></h2>
+<div class="stage" data-demo="toggle"></div>
+<pre data-lang="lua"><code>ValUI.Toggle(content, {
+	name = &quot;Music&quot;,
+	sub = &quot;Background tracks&quot;,
+	default = true,
+	flag = &quot;music&quot;,
+	callback = function(on)
+		print(&quot;Music is&quot;, on)
+	end,
+})</code></pre>
+<p>The value is a boolean. <code>color</code> changes the color when it is on.</p>
+</section>
+<section id="slider">
+<h2><a href="#slider">Slider</a></h2>
+<div class="stage" data-demo="slider"></div>
+<pre data-lang="lua"><code>ValUI.Slider(content, {
+	name = &quot;Volume&quot;,
+	min = 0,
+	max = 100,
+	step = 5,
+	default = 50,
+	suffix = &quot;%&quot;,
+	flag = &quot;volume&quot;,
+	callback = function(value)
+		print(&quot;Volume is&quot;, value)
+	end,
+})</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>min</code></td><td>number</td><td><code>0</code></td><td>Lowest value.</td></tr>
+<tr><td><code>max</code></td><td>number</td><td><code>100</code></td><td>Highest value.</td></tr>
+<tr><td><code>step</code></td><td>number</td><td><code>1</code></td><td>Gap between values. Can be a decimal.</td></tr>
+<tr><td><code>suffix</code></td><td>string</td><td>none</td><td>Shown after the number.</td></tr>
+<tr><td><code>color</code></td><td>Color3</td><td><code>Colors.Accent</code></td><td>Color of the filled part.</td></tr>
+</tbody></table></div>
+<p>Players can also type a number in the box. The callback runs while dragging.</p>
+</section>
+<section id="input">
+<h2><a href="#input">Text input</a></h2>
+<div class="stage" data-demo="input"></div>
+<pre data-lang="lua"><code>ValUI.Input(content, {
+	name = &quot;Nickname&quot;,
+	placeholder = &quot;Type a name&quot;,
+	maxLength = 20,
+	flag = &quot;nickname&quot;,
+	callback = function(text)
+		print(&quot;Nickname is&quot;, text)
+	end,
+})
+
+ValUI.Input(content, { name = &quot;Age&quot;, numeric = true, min = 1, max = 99, default = 18 })</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>placeholder</code></td><td>string</td><td>none</td><td>Hint shown when empty.</td></tr>
+<tr><td><code>maxLength</code></td><td>number</td><td>none</td><td>Cuts longer text.</td></tr>
+<tr><td><code>numeric</code></td><td>boolean</td><td><code>false</code></td><td>Only takes numbers. The value is a number.</td></tr>
+<tr><td><code>min</code>, <code>max</code></td><td>number</td><td>none</td><td>Limits for <code>numeric</code>.</td></tr>
+<tr><td><code>clearOnFocus</code></td><td>boolean</td><td><code>false</code></td><td>Empties the box on click.</td></tr>
+<tr><td><code>width</code></td><td>number</td><td><code>150</code></td><td>Box width in pixels.</td></tr>
+</tbody></table></div>
+<p>The callback runs when the player presses Enter or clicks away.</p>
+</section>
+<section id="keybind">
+<h2><a href="#keybind">Keybind</a></h2>
+<div class="stage" data-demo="keybind"></div>
+<pre data-lang="lua"><code>ValUI.Keybind(content, {
+	name = &quot;Sprint&quot;,
+	default = Enum.KeyCode.LeftControl,
+	hold = true,
+	flag = &quot;sprintKey&quot;,
+	callback = function(down)
+		print(&quot;Sprinting&quot;, down)
+	end,
+})</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>callback</code></td><td>function</td><td>none</td><td>Runs when the key is pressed.</td></tr>
+<tr><td><code>hold</code></td><td>boolean</td><td><code>false</code></td><td>The callback gets <code>true</code> on press and <code>false</code> on release.</td></tr>
+<tr><td><code>changed</code></td><td>function</td><td>none</td><td>Runs when the key is rebound.</td></tr>
+<tr><td><code>menuKey</code></td><td>boolean</td><td><code>false</code></td><td>Controls the window's own key.</td></tr>
+</tbody></table></div>
+<p>Click the box and press a key. Backspace clears it. Escape cancels. The value is an <code>Enum.KeyCode</code>.</p>
+<h3>Let players change the menu key</h3>
+<pre data-lang="lua"><code>ValUI.Keybind(content, { name = &quot;Menu key&quot;, menuKey = true, flag = &quot;menuKey&quot; })</code></pre>
+<p>From code, use <code>window:SetToggleKey(Enum.KeyCode.Insert)</code>. The element updates too. The menu key cannot be cleared.</p>
+</section>
+<section id="color-picker">
+<h2><a href="#color-picker">Color picker</a></h2>
+<div class="stage" data-demo="color"></div>
+<pre data-lang="lua"><code>local trail = ValUI.ColorPicker(content, {
+	name = &quot;Trail color&quot;,
+	default = ValUI.Colors.Cyan,
+	flag = &quot;trailColor&quot;,
+	callback = function(color)
+		print(&quot;Trail is&quot;, color)
+	end,
+})
+
+trail:Set(&quot;#FF8800&quot;)</code></pre>
+<p>Click the row to open it. The value is a <code>Color3</code>. <code>Set</code> takes a <code>Color3</code> or hex text. <code>trail:SetOpen(true)</code> opens it from code.</p>
 </section>
 <section id="header">
 <h2><a href="#header">Header and Separator</a></h2>
@@ -392,6 +549,100 @@ ValUI.Label(card, {
 <p>Set the player attribute <code>LoggedIn</code> to <code>true</code> on success. That skips the screen next time.</p>
 <p class="note">Never commit real codes to a public repo. Login only hides the menu. Exploiters can skip client UI, so check permission again on the server for every action.</p>
 </section>
+<section id="config">
+<h2><a href="#config">Config</a></h2>
+<p>Give an element a <code>flag</code>. Give the window a <code>config</code>. Its settings are then saved and loaded for you.</p>
+<pre data-lang="lua"><code>local window = ValUI.Window({
+	title = &quot;My Menu&quot;,
+	tabs = { { name = &quot;Settings&quot; } },
+	config = { name = &quot;default&quot; },
+})
+
+ValUI.Toggle(window:Tab(&quot;Settings&quot;), { name = &quot;Music&quot;, flag = &quot;music&quot; })
+
+print(window.Flags.music:Get())</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>string</td><td><code>"default"</code></td><td>Which config to use.</td></tr>
+<tr><td><code>autoSave</code></td><td>boolean</td><td><code>true</code></td><td>Saves one second after a change.</td></tr>
+<tr><td><code>autoLoad</code></td><td>boolean</td><td><code>true</code></td><td>Loads when the window opens.</td></tr>
+<tr><td><code>load</code></td><td>function</td><td>session only</td><td>Gets <code>name</code>. Returns the saved text, or nil.</td></tr>
+<tr><td><code>save</code></td><td>function</td><td>session only</td><td>Gets <code>name</code> and <code>text</code>. Stores the text.</td></tr>
+</tbody></table></div>
+<p class="note">Roblox gives client scripts nowhere to save. Without <code>load</code> and <code>save</code>, settings last until the player leaves.</p>
+<p>Loading runs each callback whose flag was saved. With a config, all tabs build at the start so nothing is missed. Every flag in a window needs its own name.</p>
+<h3>Keep settings between visits</h3>
+<p>Store the text in a DataStore. Put this Script in ServerScriptService.</p>
+<pre data-lang="lua"><code>local Players = game:GetService(&quot;Players&quot;)
+local store = game:GetService(&quot;DataStoreService&quot;):GetDataStore(&quot;ValUIConfig&quot;)
+
+local remote = Instance.new(&quot;RemoteFunction&quot;)
+remote.Name = &quot;ValUIConfig&quot;
+remote.Parent = game:GetService(&quot;ReplicatedStorage&quot;)
+
+local cache, changed = {}, {}
+
+remote.OnServerInvoke = function(player, text)
+	if text == nil then
+		if cache[player] == nil then
+			cache[player] = store:GetAsync(tostring(player.UserId)) or &quot;&quot;
+		end
+		return cache[player]
+	end
+	if type(text) == &quot;string&quot; and #text &lt; 20000 then
+		cache[player] = text
+		changed[player] = true
+	end
+	return nil
+end
+
+local function write(player)
+	if not changed[player] then return end
+	changed[player] = nil
+	local ok, err = pcall(store.SetAsync, store, tostring(player.UserId), cache[player])
+	if not ok then warn(&quot;Settings did not save&quot;, err) end
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	write(player)
+	cache[player] = nil
+end)
+game:BindToClose(function()
+	for _, player in Players:GetPlayers() do write(player) end
+end)</code></pre>
+<p>Then connect it in your LocalScript.</p>
+<pre data-lang="lua"><code>local remote = game:GetService(&quot;ReplicatedStorage&quot;):WaitForChild(&quot;ValUIConfig&quot;)
+
+local window = ValUI.Window({
+	title = &quot;My Menu&quot;,
+	config = {
+		load = function() return remote:InvokeServer() end,
+		save = function(name, text) remote:InvokeServer(text) end,
+	},
+})</code></pre>
+<p>To test in Studio, open File &gt; Experience Settings &gt; Security. Turn on Enable Studio Access to API Services.</p>
+<h3>Profiles</h3>
+<p>The server script above keeps one config per player. Profiles need <code>load</code> and <code>save</code> functions that use <code>name</code>. The built in session storage does.</p>
+<pre data-lang="lua"><code>window:SaveConfig(&quot;racing&quot;)
+window:LoadConfig(&quot;racing&quot;)
+window:ResetConfig()</code></pre>
+<p>Save and Load return <code>true</code>, or <code>false</code> and a reason. If a load fails, autosave stops so it cannot overwrite good settings.</p>
+</section>
+<section id="unload">
+<h2><a href="#unload">Unload</a></h2>
+<p><code>window:Unload()</code> removes one window, its keybinds and its connections. <code>ValUI.Unload()</code> removes every window and toast.</p>
+<p>Val UI cannot undo what your callbacks did. Clean that up in <code>OnUnload</code>.</p>
+<pre data-lang="lua"><code>local RunService = game:GetService(&quot;RunService&quot;)
+local loop = RunService.Heartbeat:Connect(function() end)
+
+window:OnUnload(function()
+	loop:Disconnect()
+end)
+
+window:Unload()</code></pre>
+<p>Unsaved config changes are saved first. Unloading twice is safe.</p>
+</section>
 <section id="themes">
 <h2><a href="#themes">Themes</a></h2>
 <p>Two come built in. <code>"Christmas"</code> has the snow scene. <code>"Default"</code> is plain dark.</p>
@@ -450,6 +701,7 @@ window:SetTabCallback(&quot;Home&quot;, function(content)
 	row.Destroying:Connect(function() connection:Disconnect() end)
 end)</code></pre>
 <h3>Make a row for every player</h3>
+<p>Give the tab <code>rebuild = true</code> so the list is fresh each time.</p>
 <pre data-lang="lua"><code>window:SetTabCallback(&quot;Players&quot;, function(content)
 	for i, player in game:GetService(&quot;Players&quot;):GetPlayers() do
 		ValUI.Row(content, { name = player.DisplayName, sub = &quot;@&quot; .. player.Name }, i)
@@ -476,8 +728,10 @@ ValUI.Button(gui, {
 <tr><td>A tab is empty</td><td>The callback name must match the tab name exactly.</td></tr>
 <tr><td>A tab stops halfway</td><td>Look for <code>[ValUI] Tab error</code> in the output.</td></tr>
 <tr><td>Rows are in the wrong order</td><td>Pass an order number as the third argument.</td></tr>
-<tr><td>Rows show up in the wrong tab</td><td>The callback waited, and the player switched tabs. Load slow data before opening the tab.</td></tr>
-<tr><td>A setting resets on tab switch</td><td>Move its variable outside the callback.</td></tr>
+<tr><td>A tab shows old data</td><td>Tabs are kept once built. Set <code>rebuild = true</code> or call <code>window:Refresh()</code>.</td></tr>
+<tr><td>A handle stopped working</td><td>Its tab was rebuilt or refreshed. Use <code>window.Flags</code> to get the current one.</td></tr>
+<tr><td>Settings are gone after rejoining</td><td>Add <code>load</code> and <code>save</code> to the config. See Config.</td></tr>
+<tr><td>A flag is used twice</td><td>Give each element its own <code>flag</code>.</td></tr>
 <tr><td>Rows inside your own frame use the wrong theme</td><td>Run <code>frame:SetAttribute("ValUITheme", "Default")</code> first.</td></tr>
 <tr><td>Login never appears</td><td><code>LoginCheck</code> is missing from ReplicatedStorage. See Login.</td></tr>
 <tr><td><code>Function unavailable</code> from the loadstring</td><td>Your plugin blocks <code>loadstring</code> or <code>HttpGet</code>. Use the Studio file instead.</td></tr>
@@ -489,9 +743,9 @@ ValUI.Button(gui, {
 <p>Edit <code>src/ValUI.lua</code>. Raise <code>ValUI.Version</code> near the top. Rebuild the Studio file with Rojo, then push. The loadstring picks up the new version by itself. Games with the module inside need the new file.</p>
 <pre data-lang="shell"><code>rojo build default.project.json --output dist/ValUI.rbxmx
 git add .
-git commit -m &quot;Val UI 1.0.1&quot;
-git tag v1.0.1
-git push origin main v1.0.1</code></pre>
+git commit -m &quot;Val UI 2.0.1&quot;
+git tag v2.0.1
+git push origin main v2.0.1</code></pre>
 <p>These docs live in <code>docs/index.html</code>. Pushing updates the site too.</p>
 </section>
 
@@ -557,12 +811,30 @@ function row(d){
   if(d.btn){const b=document.createElement('button');b.type='button';b.textContent=d.btn;b.onclick=()=>d.action&&d.action(set);r.append(b)}
   return r;
 }
+const add=(r,...n)=>{r.append(...n);return r};
+const el=(t,o)=>Object.assign(document.createElement(t),o);
+function toggle(name,sub,on,fn){
+  const b=el('button',{type:'button',className:'sw',role:'switch',ariaLabel:name}),set=()=>b.setAttribute('aria-checked',on);
+  b.onclick=()=>{on=!on;set();fn&&fn(on)}; set(); return add(row({name,sub}),b);
+}
+function slider(name,value,fn){
+  const o=el('output',{textContent:value+'%'}),i=el('input',{type:'range',min:0,max:100,step:5,value,ariaLabel:name});
+  i.oninput=()=>{o.textContent=i.value+'%';fn&&fn(+i.value)}; return add(row({name}),i,o);
+}
+function keybind(name,key){
+  const b=el('button',{type:'button',className:'key',textContent:key});
+  b.onclick=()=>{b.textContent='Press a key';
+    const f=e=>{e.preventDefault();done();if(e.key==='Escape')return;key=e.key==='Backspace'?'None':e.code.replace(/^(Key|Digit)/,'')||'None';b.textContent=key};
+    const done=()=>{removeEventListener('keydown',f,true);b.onblur=null;b.textContent=key};
+    addEventListener('keydown',f,true);b.onblur=done};
+  return add(row({name}),b);
+}
 const head=t=>{const h=document.createElement('div');h.className='head';h.textContent=t;return h};
-let music=true,plain=false;
+let music=true,volume=50,plain=false;
 const win=$('#win'),tabs={
   Home:()=>[row({name:'Say hello',sub:'Shows a toast',btn:'Go',action:s=>{s('Done',GREEN);toast('Hello')}}),
             row({name:'Speed boost',sub:'Lasts ten seconds',status:'Ready',color:CYAN,btn:'Use',action:s=>s('Active',GREEN)})],
-  Settings:()=>[row({name:'Music',status:music?'On':'Off',color:music?GREEN:RED,btn:'Toggle',action:s=>{music=!music;s(music?'On':'Off',music?GREEN:RED)}}),
+  Settings:()=>[toggle('Music','Background tracks',music,v=>music=v),slider('Volume',volume,v=>volume=v),
             row({name:'Theme',status:plain?'Default':'Christmas',btn:'Switch',action:s=>{plain=!plain;win.classList.toggle('plain',plain);s(plain?'Default':'Christmas')}})]
 };
 function openTab(name){
@@ -574,6 +846,11 @@ function openTab(name){
 Object.keys(tabs).forEach(n=>{const b=document.createElement('button');b.type='button';b.role='tab';b.textContent=n;b.onclick=()=>openTab(n);$('.tabs',win).append(b)});
 openTab('Home');
 const demos={
+  toggle:()=>[toggle('Music','Background tracks',true)],
+  slider:()=>[slider('Volume',50)],
+  input:()=>[add(row({name:'Nickname'}),el('input',{type:'text',maxLength:20,placeholder:'Type a name',ariaLabel:'Nickname'}))],
+  keybind:()=>[keybind('Sprint','LeftControl')],
+  color:()=>[add(row({name:'Trail color'}),el('input',{type:'color',value:'#3cc8dc',ariaLabel:'Trail color'}))],
   row:()=>[row({name:'Speed boost',sub:'Lasts ten seconds',status:'Ready',color:CYAN,btn:'Use',action:s=>s('Active',GREEN)})],
   header:()=>[head('Weapons'),row({name:'Sword'}),document.createElement('hr'),row({name:'Bow'})],
   toast:()=>[row({name:'Normal',btn:'Show',action:()=>toast('Saved')}),row({name:'Red',btn:'Show',action:()=>toast('Could not save','#b52f45')})]
