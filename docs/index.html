@@ -137,24 +137,12 @@ td:first-child{min-width:128px}
 <section id="install">
 <h2><a href="#install">Install</a></h2>
 <h3>Loadstring</h3>
-<p>In Studio, open File &gt; Experience Settings &gt; Security. Turn on Allow HTTP Requests. Then paste this in the command bar and press Enter.</p>
-<pre data-lang="lua"><code>loadstring(game:GetService(&quot;HttpService&quot;):GetAsync(&quot;https://raw.githubusercontent.com/valplex/ValUI/main/install.lua&quot;, true))()</code></pre>
-<p>Run it again any time to update. For a place you have not published, run this first instead of changing the setting.</p>
-<pre data-lang="lua"><code>game:GetService(&quot;HttpService&quot;).HttpEnabled = true</code></pre>
-<p class="note">Use this one in the command bar. Roblox blocks <code>loadstring</code> in normal LocalScripts.</p>
-<h3>Load it directly</h3>
-<p>For Studio plugins that can run <code>loadstring</code>. Nothing gets installed.</p>
-<pre data-lang="lua"><code>local ValUI = loadstring(game:GetService(&quot;HttpService&quot;):GetAsync(&quot;https://raw.githubusercontent.com/valplex/ValUI/main/src/ValUI.lua&quot;, true))()
-
-local window = ValUI.Window({
-	title = &quot;Preview&quot;,
-	tabs = { { name = &quot;Home&quot; } },
-	parent = game:GetService(&quot;CoreGui&quot;),
-})</code></pre>
-<p>Outside a playtest there is no player, so set <code>parent</code> yourself. Give <code>ValUI.Toast</code> a parent too. Players do not have your plugins, so use the installed module in your real game.</p>
-<p>The other ways are below. Every way puts a ModuleScript named <code>ValUI</code> in ReplicatedStorage.</p>
-<h3>Studio, no extra tools</h3>
-<p>Download <code>dist/ValUI.rbxmx</code> from the repo. In Studio, right click ReplicatedStorage. Choose Insert from File and pick it.</p>
+<pre data-lang="lua"><code>local ValUI = loadstring(game:HttpGet(&quot;https://raw.githubusercontent.com/valplex/ValUI/main/src/ValUI.lua&quot;))()</code></pre>
+<p>Run it during a playtest, in a Studio plugin that supports <code>loadstring</code> and <code>HttpGet</code>. Plain LocalScripts block it.</p>
+<p class="note">Players do not have your plugins. Your real game needs the module inside it. Use one of the ways below.</p>
+<h3>Studio file</h3>
+<p>Download <code>dist/ValUI.rbxmx</code> from the repo. In Studio, right click ReplicatedStorage. Choose Insert from File and pick it. Then load it in any LocalScript.</p>
+<pre data-lang="lua"><code>local ValUI = require(game:GetService(&quot;ReplicatedStorage&quot;):WaitForChild(&quot;ValUI&quot;))</code></pre>
 <h3>Copy and paste</h3>
 <p>Add a ModuleScript in ReplicatedStorage. Name it <code>ValUI</code>. Paste in <code>src/ValUI.lua</code>.</p>
 <h3>Rojo project</h3>
@@ -175,7 +163,7 @@ local window = ValUI.Window({
 </section>
 <section id="first-window">
 <h2><a href="#first-window">Your first window</a></h2>
-<p>Put this in a LocalScript under StarterPlayerScripts.</p>
+<p>Put this in a LocalScript under StarterPlayerScripts. Using the loadstring? Swap it in for the first two lines.</p>
 <pre data-lang="lua"><code>local ReplicatedStorage = game:GetService(&quot;ReplicatedStorage&quot;)
 local ValUI = require(ReplicatedStorage:WaitForChild(&quot;ValUI&quot;))
 
@@ -492,12 +480,13 @@ ValUI.Button(gui, {
 <tr><td>A setting resets on tab switch</td><td>Move its variable outside the callback.</td></tr>
 <tr><td>Rows inside your own frame use the wrong theme</td><td>Run <code>frame:SetAttribute("ValUITheme", "Default")</code> first.</td></tr>
 <tr><td>Login never appears</td><td><code>LoginCheck</code> is missing from ReplicatedStorage. See Login.</td></tr>
+<tr><td><code>Function unavailable</code> from the loadstring</td><td>Your plugin blocks <code>loadstring</code> or <code>HttpGet</code>. Use the Studio file instead.</td></tr>
 <tr><td>The script errors on the server</td><td>Use a LocalScript. Val UI only runs on the client.</td></tr>
 </tbody></table></div>
 </section>
 <section id="updating">
 <h2><a href="#updating">Update the library</a></h2>
-<p>Edit <code>src/ValUI.lua</code>. Raise <code>ValUI.Version</code> near the top. Rebuild the Studio file with Rojo, then push. Run the loadstring again in each game to update it.</p>
+<p>Edit <code>src/ValUI.lua</code>. Raise <code>ValUI.Version</code> near the top. Rebuild the Studio file with Rojo, then push. The loadstring picks up the new version by itself. Games with the module inside need the new file.</p>
 <pre data-lang="shell"><code>rojo build default.project.json --output dist/ValUI.rbxmx
 git add .
 git commit -m &quot;Val UI 1.0.1&quot;
